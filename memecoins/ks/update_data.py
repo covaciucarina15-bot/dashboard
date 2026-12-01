@@ -143,25 +143,41 @@ ptlt = prev.get("tlt") or {}
 
 now_utc = dt.datetime.now(UTC)
 series, failed = {}, []
-for s in SERIES:
-    try:
-        raw = get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={s}&cosd={START}")
-        if not (raw.startswith("observation_date") or raw.startswith("DATE")): raise RuntimeError("răspuns neașteptat")
-        pts = [[d, round(float(v), 3)] for d, v in list(csv.reader(io.StringIO(raw)))[1:] if v not in ("", ".")]
-        if not pts: raise RuntimeError("serie goală")
-        # nu accepta o serie mai veche decât cea deja salvată
-        old = pfred.get(s)
-        if old and old[-1][0] > pts[-1][0]:
-            if s in TREAS_COLS: pts += [p for p in old if p[0] > pts[-1][0]]  # zile deja preluate de la Trezorerie
-            else: raise RuntimeError("mai veche decât data.json")
-        series[s] = pts; log(s, len(pts), pts[-1])
-    except Exception as e:
-        failed.append(s); log("FRED eșuat", s, e)
-        if pfred.get(s): series[s] = pfred[s]
+# FRED (17 CSV-uri zilnice), Trezoreria și paginile Trading Economics nu țin 96 de cereri/zi.
+# Le reluăm la cel mult 6 ore. Jobul tot pornește la 15 minute și reîmprospătează prețurile intraday.
+SLOW_HOURS = 6
+_fst = (prev.get("fred") or {}).get("fetched")
+skip_slow = False
+try:
+    _ft = dt.datetime.strptime(_fst, "%Y-%m-%d %H:%M").replace(tzinfo=UTC)
+    skip_slow = bool(pfred) and (now_utc - _ft) < dt.timedelta(hours=SLOW_HOURS)
+except Exception:
+    skip_slow = False
+if skip_slow:
+    series = {k: [list(p) for p in v] for k, v in pfred.items()}
+    treas = (prev.get("status") or {}).get("treasury") or {"status": "sărit"}
+    log("FRED și Trezoreria sărite, ultima", _fst)
+else:
+    for s in SERIES:
+        try:
+            raw = get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={s}&cosd={START}")
+            if not (raw.startswith("observation_date") or raw.startswith("DATE")): raise RuntimeError("răspuns neașteptat")
+            pts = [[d, round(float(v), 3)] for d, v in list(csv.reader(io.StringIO(raw)))[1:] if v not in ("", ".")]
+            if not pts: raise RuntimeError("serie goală")
+            # nu accepta o serie mai veche decât cea deja salvată
+            old = pfred.get(s)
+            if old and old[-1][0] > pts[-1][0]:
+                if s in TREAS_COLS: pts += [p for p in old if p[0] > pts[-1][0]]  # zile deja preluate de la Trezorerie
+                else: raise RuntimeError("mai veche decât data.json")
+            series[s] = pts; log(s, len(pts), pts[-1])
+        except Exception as e:
+            failed.append(s); log("FRED eșuat", s, e)
+            if pfred.get(s): series[s] = pfred[s]
 
 # --- Trezoreria SUA: zile mai noi decât FRED pentru DGS2/10/30
-treas = {"status": "neîncercat"}
-try:
+treas = {"status": "sărit" if skip_slow else "neîncercat"}
+if not skip_slow:
+  try:
     rows = []
     for y in sorted({today.year, (today - dt.timedelta(days=10)).year}):
         raw = get("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"
@@ -190,7 +206,7 @@ try:
             added.append(day)
     treas = {"status": "ok", "latest": max(tv), "added": added}
     log("Treasury ok, ultima zi", max(tv), "adăugat", added)
-except Exception as e:
+  except Exception as e:
     treas = {"status": "eșuat", "error": str(e)[:200]}; log("Treasury eșuat (ignorat):", e)
 
 # --- TLT (Yahoo Finance)
@@ -225,73 +241,93 @@ def num(s):
     return v
 pfc = prev.get("fc") or {}
 fc = {}
-TE = {"cpi": ("inflation-cpi", "Inflation Rate YoY", "CPI y/y"), "core": ("core-inflation-rate", "Core Inflation Rate YoY", None),
+if skip_slow:
+    fc = dict(pfc)
+    log("prognoze lunare sărite, ultima", _fst)
+    fed = fc.get("fed") if isinstance(fc.get("fed"), dict) else None
+    if fed:
+        code = None
+        try:
+            _cl, _ms, event_ticker = nearest_open_fed_event()
+            code = fed_event_code(event_ticker)
+        except Exception as e:
+            log("eveniment Fed eșuat", e)
+        if not code and fed.get("date"):
+            try: code = fed_code_from_date(fed["date"])
+            except Exception as e: log("dată Fed invalidă", e)
+        try: apply_fed_last_prob(fed, code, fed_upper_bound(series))
+        except Exception as e: log("last_price Fed eșuat (păstrez prob):", e)
+        fc["fed"] = fed
+        log("forecast fed", fed)
+else:
+  TE = {"cpi": ("inflation-cpi", "Inflation Rate YoY", "CPI y/y"), "core": ("core-inflation-rate", "Core Inflation Rate YoY", None),
       "unrate": ("unemployment-rate", "Unemployment Rate", "Unemployment Rate"), "nfp": ("non-farm-payrolls", "Non Farm Payrolls", "Non-Farm Employment Change")}
-ff = []
-try: ff = [e for e in json.loads(get("https://nfs.faireconomy.media/ff_calendar_thisweek.json", ua=CHROME, tries=2)) if e.get("country") == "USD"]
-except Exception as e: log("ForexFactory eșuat (ignorat):", e)
-for key, (slug, name, ffname) in TE.items():
-    nxt = None
+if not skip_slow:
+    ff = []
+    try: ff = [e for e in json.loads(get("https://nfs.faireconomy.media/ff_calendar_thisweek.json", ua=CHROME, tries=2)) if e.get("country") == "USD"]
+    except Exception as e: log("ForexFactory eșuat (ignorat):", e)
+    for key, (slug, name, ffname) in TE.items():
+        nxt = None
+        try:
+            page = get(f"https://tradingeconomics.com/united-states/{slug}", ua=CHROME, tries=2)
+            tab = _re.search(r"<table[^>]*>.*?Consensus.*?</table>", page, _re.S).group(0)
+            for r in _re.findall(r"<tr.*?</tr>", tab, _re.S):
+                c = [_re.sub(r"\s+", " ", _html.unescape(_re.sub(r"<[^>]+>", "", x))).strip() for x in _re.findall(r"<td[^>]*>(.*?)</td>", r, _re.S)]
+                if len(c) >= 8 and c[2] == name and c[0] >= today.isoformat() and not c[4]:
+                    nxt = c; break
+        except Exception as e: log("Trading Economics eșuat", key, e)
+        item = None
+        if nxt:
+            ref = nxt[3]; mi = MONEN.index(ref) + 1 if ref in MONEN else None
+            y = int(nxt[0][:4]) - (1 if mi and mi > int(nxt[0][5:7]) else 0)
+            item = {"date": nxt[0], "for": (MONEN[mi - 1] + ' ' + str(y)) if mi else ref, "value": None, "src": None}
+            if num(nxt[6]) is not None: item.update(value=num(nxt[6]), src="Trading Economics (consens)")
+            if item["value"] is None and ffname:
+                for e in ff:
+                    if e.get("title") == ffname and e.get("date", "")[:10] == nxt[0] and num(e.get("forecast")) is not None:
+                        item.update(value=num(e["forecast"]), src="ForexFactory (consens)"); break
+            if item["value"] is None and num(nxt[7]) is not None: item.update(value=num(nxt[7]), src="Trading Economics (TE forecast)")
+        old = pfc.get(key)
+        if old and old.get("value") is not None and old.get("date", "") >= today.isoformat() and (not item or (item["date"] == old["date"] and item["value"] is None)):
+            item = old  # ultima valoare bună pentru aceeași publicare
+        if item: fc[key] = item
+        log("forecast", key, item)
+    # Fed: piața Kalshi (public, fără cheie), cea mai probabilă decizie la următoarea ședință
     try:
-        page = get(f"https://tradingeconomics.com/united-states/{slug}", ua=CHROME, tries=2)
-        tab = _re.search(r"<table[^>]*>.*?Consensus.*?</table>", page, _re.S).group(0)
-        for r in _re.findall(r"<tr.*?</tr>", tab, _re.S):
-            c = [_re.sub(r"\s+", " ", _html.unescape(_re.sub(r"<[^>]+>", "", x))).strip() for x in _re.findall(r"<td[^>]*>(.*?)</td>", r, _re.S)]
-            if len(c) >= 8 and c[2] == name and c[0] >= today.isoformat() and not c[4]:
-                nxt = c; break
-    except Exception as e: log("Trading Economics eșuat", key, e)
-    item = None
-    if nxt:
-        ref = nxt[3]; mi = MONEN.index(ref) + 1 if ref in MONEN else None
-        y = int(nxt[0][:4]) - (1 if mi and mi > int(nxt[0][5:7]) else 0)
-        item = {"date": nxt[0], "for": (MONEN[mi - 1] + ' ' + str(y)) if mi else ref, "value": None, "src": None}
-        if num(nxt[6]) is not None: item.update(value=num(nxt[6]), src="Trading Economics (consens)")
-        if item["value"] is None and ffname:
-            for e in ff:
-                if e.get("title") == ffname and e.get("date", "")[:10] == nxt[0] and num(e.get("forecast")) is not None:
-                    item.update(value=num(e["forecast"]), src="ForexFactory (consens)"); break
-        if item["value"] is None and num(nxt[7]) is not None: item.update(value=num(nxt[7]), src="Trading Economics (TE forecast)")
-    old = pfc.get(key)
-    if old and old.get("value") is not None and old.get("date", "") >= today.isoformat() and (not item or (item["date"] == old["date"] and item["value"] is None)):
-        item = old  # ultima valoare bună pentru aceeași publicare
-    if item: fc[key] = item
-    log("forecast", key, item)
-# Fed: piața Kalshi (public, fără cheie), cea mai probabilă decizie la următoarea ședință
-try:
-    ev = json.loads(get("https://api.elections.kalshi.com/trade-api/v2/events?series_ticker=KXFEDDECISION&status=open&with_nested_markets=true", ua=CHROME, tries=2))["events"]
-    best = None
-    best_ticker = None
-    for e in ev:
-        ms = [m for m in e.get("markets", []) if m.get("status") == "active"]
-        if not ms: continue
-        cl = min(m["close_time"] for m in ms)
-        if cl < now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"): continue
-        if best is None or cl < best[0]:
-            best = (cl, ms)
-            best_ticker = e.get("event_ticker")
-    if not best: raise RuntimeError("nicio piață deschisă")
-    def pr(m):
-        b, a = float(m.get("yes_bid_dollars") or 0), float(m.get("yes_ask_dollars") or 0)
-        return (b + a) / 2 if b > 0 and a > 0 else float(m.get("last_price_dollars") or 0)
-    top = max(best[1], key=pr)
-    cs = top.get("custom_strike") or {}
-    kind, bp = next(iter(cs.items()))
-    if bp.startswith(">"): raise RuntimeError("cel mai probabil e o mișcare > 25 pb (fără valoare exactă)")
-    mv = (1 if kind == "Hike" else -1) * int(bp) / 100
-    cur = series["DFEDTARU"][-1][1] if series.get("DFEDTARU") else None
-    d = best[0][:10]
-    fc["fed"] = {"date": d, "for": f"{MONEN[int(d[5:7]) - 1]} {int(d[8:])}, {d[:4]}", "move": mv, "prob": round(pr(top), 2),
-                 "value": round(cur + mv, 2) if cur is not None else None, "src": "Kalshi (prediction market)"}
-    # Probabilitatea afișată e last_price al pieței „rămâne la pragul curent”, nu media bid/ask a deciziei.
-    # Move, data și eticheta (+0.25 pp, din move) rămân cele de mai sus.
-    code = fed_event_code(best_ticker) or fed_code_from_date(d)
-    try:
-        apply_fed_last_prob(fc["fed"], code, cur)
+        ev = json.loads(get("https://api.elections.kalshi.com/trade-api/v2/events?series_ticker=KXFEDDECISION&status=open&with_nested_markets=true", ua=CHROME, tries=2))["events"]
+        best = None
+        best_ticker = None
+        for e in ev:
+            ms = [m for m in e.get("markets", []) if m.get("status") == "active"]
+            if not ms: continue
+            cl = min(m["close_time"] for m in ms)
+            if cl < now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"): continue
+            if best is None or cl < best[0]:
+                best = (cl, ms)
+                best_ticker = e.get("event_ticker")
+        if not best: raise RuntimeError("nicio piață deschisă")
+        def pr(m):
+            b, a = float(m.get("yes_bid_dollars") or 0), float(m.get("yes_ask_dollars") or 0)
+            return (b + a) / 2 if b > 0 and a > 0 else float(m.get("last_price_dollars") or 0)
+        top = max(best[1], key=pr)
+        cs = top.get("custom_strike") or {}
+        kind, bp = next(iter(cs.items()))
+        if bp.startswith(">"): raise RuntimeError("cel mai probabil e o mișcare > 25 pb (fără valoare exactă)")
+        mv = (1 if kind == "Hike" else -1) * int(bp) / 100
+        cur = series["DFEDTARU"][-1][1] if series.get("DFEDTARU") else None
+        d = best[0][:10]
+        fc["fed"] = {"date": d, "for": f"{MONEN[int(d[5:7]) - 1]} {int(d[8:])}, {d[:4]}", "move": mv, "prob": round(pr(top), 2),
+                     "value": round(cur + mv, 2) if cur is not None else None, "src": "Kalshi (prediction market)"}
+        # Probabilitatea afișată e last_price al pieței „rămâne la pragul curent”, nu media bid/ask a deciziei.
+        # Move, data și eticheta (+0.25 pp, din move) rămân cele de mai sus.
+        code = fed_event_code(best_ticker) or fed_code_from_date(d)
+        try:
+            apply_fed_last_prob(fc["fed"], code, cur)
+        except Exception as e:
+            log("last_price Fed eșuat (păstrez prob):", e)
+        log("forecast fed", fc["fed"])
     except Exception as e:
-        log("last_price Fed eșuat (păstrez prob):", e)
-    log("forecast fed", fc["fed"])
-except Exception as e:
-    log("Kalshi eșuat (păstrez ultima valoare):", e)
+        log("Kalshi eșuat (păstrez ultima valoare):", e)
     old = pfc.get("fed")
     if old and old.get("date", "") >= today.isoformat(): fc["fed"] = old
 
@@ -437,10 +473,16 @@ def cr_update(prev_cr):
     except Exception as e:
         log("cr F&G eșuat", e)
         if (prev_cr or {}).get("fng"): out["fng"] = prev_cr["fng"]
-    try: out["alt"] = alt_season()
-    except Exception as e:
-        log("cr Altcoin Season eșuat", e)
-        if (prev_cr or {}).get("alt"): out["alt"] = prev_cr["alt"]
+    # ~50 de cereri Binance klines; indicele se mișcă o dată pe zi, nu la fiecare 15 minute
+    alt_prev = (prev_cr or {}).get("alt") or {}
+    if alt_prev.get("v") is not None and alt_prev.get("date") == today.isoformat():
+        out["alt"] = alt_prev
+        log("alt season sărit, deja azi", alt_prev.get("date"))
+    else:
+        try: out["alt"] = alt_season()
+        except Exception as e:
+            log("cr Altcoin Season eșuat", e)
+            if alt_prev: out["alt"] = alt_prev
     return out
 
 STABLE = set("usdt usdc usde dai fdusd usds pyusd usd1 tusd busd rlusd usdg susde usdd usdx usdb frax lusd gusd eurc eure usdtb usdf usd0 bfusd usdai usdp buidl ustb ousg xaut paxg u usyc gho".split())  # + tokeni pe aur / fonduri de trezorerie

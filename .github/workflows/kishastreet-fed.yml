@@ -1,8 +1,8 @@
 name: Kishastreet Fed
 
+# Probabilitatea Fed (Kalshi last price) intră în rularea de 15 minute a kishastreet-data.yml.
+# Rămâne doar pornirea manuală, ca să nu scrie două joburi în memecoins/ks/data.json.
 on:
-  schedule:
-    - cron: "7 * * * *"
   workflow_dispatch:
 
 permissions:
