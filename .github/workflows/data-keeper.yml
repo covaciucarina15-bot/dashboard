@@ -1,0 +1,124 @@
+name: Data keeper
+
+# GitHub delivers cron hours late, so a long job keeps the 15-minute cadence itself
+# and starts the next copy before the 6-hour runner limit. The first start is the
+# push of this file to main. Later starts are workflow_dispatch from this job, or
+# from kishastreet-data.yml / memecoins-data.yml when they find no keeper running.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "11 */6 * * *"
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/data-keeper.yml
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: data-keeper
+  cancel-in-progress: false
+
+jobs:
+  keep:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Stop if another keeper is already active
+        id: guard
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          others=$(gh api -H "Accept: application/vnd.github+json" \
+            "/repos/${GITHUB_REPOSITORY}/actions/workflows/data-keeper.yml/runs?per_page=30" \
+            --jq "[.workflow_runs[] | select(.status != \"completed\" and (.id != ${GITHUB_RUN_ID}))] | length")
+          api=$?
+          if [ "$api" -ne 0 ]; then
+            echo "Could not list keeper runs. Continuing."
+            echo "go=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "${others:-0}" != "0" ]; then
+            echo "Another keeper is still marked active ($others). Waiting for a handoff to finish."
+            sleep 45
+            others=$(gh api -H "Accept: application/vnd.github+json" \
+              "/repos/${GITHUB_REPOSITORY}/actions/workflows/data-keeper.yml/runs?per_page=30" \
+              --jq "[.workflow_runs[] | select(.status != \"completed\" and (.id != ${GITHUB_RUN_ID}))] | length")
+          fi
+          if [ "${others:-0}" != "0" ]; then
+            echo "Another data-keeper run is active ($others). Exiting."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "go=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.guard.outputs.go == 'true'
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        if: steps.guard.outputs.go == 'true'
+        with:
+          python-version: "3.12"
+
+      - name: Refresh data until the next keeper takes over
+        if: steps.guard.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
+        run: |
+          set +e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          end=$(( $(date +%s) + 340 * 60 ))
+          while [ "$(date +%s)" -lt "$end" ]; do
+            echo "=== iteration $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
+            python3 memecoins/ks/update_data.py
+            echo "kishastreet exit $?"
+            python3 memecoins/mc/update_data.py
+            echo "memecoins exit $?"
+            git add memecoins/ks/data.json memecoins/mc/data.json memecoins/mc/news.json
+            if git diff --cached --quiet; then
+              echo "Date neschimbate, nimic de publicat."
+            else
+              git commit -m "Site: date actualizate automat"
+              pushed=0
+              for i in 1 2 3; do
+                git pull --rebase origin main && git push origin HEAD:main && pushed=1 && break
+                echo "push eșuat, reîncerc ($i)"
+                git rebase --abort 2>/dev/null
+                sleep $((i * 10))
+              done
+              if [ "$pushed" != "1" ]; then
+                echo "Push failed this iteration. The loop continues."
+                git rebase --abort 2>/dev/null
+                git fetch origin main
+                git reset --hard origin/main
+              fi
+            fi
+            now=$(date +%s)
+            remain=$(( end - now ))
+            if [ "$remain" -le 30 ]; then
+              break
+            fi
+            next=$(( (now / 900 + 1) * 900 ))
+            wait=$(( next - now ))
+            if [ "$wait" -lt 15 ]; then
+              next=$(( next + 900 ))
+              wait=$(( next - now ))
+            fi
+            if [ "$wait" -ge "$remain" ]; then
+              break
+            fi
+            echo "sleep ${wait}s until $(date -u -d "@$next" +%Y-%m-%dT%H:%M:%SZ)"
+            sleep "$wait"
+          done
+          echo "Handing the chain to the next keeper."
+          gh workflow run data-keeper.yml --ref main
+          echo "dispatch exit $?"

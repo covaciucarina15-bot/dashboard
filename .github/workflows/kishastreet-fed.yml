@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 # Același grup ca kishastreet-data.yml: ambele scriu memecoins/ks/data.json și fac pull --rebase înainte de push.
 concurrency:
@@ -18,16 +19,35 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Skip while the data keeper is writing
+        id: gate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          others=$(gh api -H "Accept: application/vnd.github+json" \
+            "/repos/${GITHUB_REPOSITORY}/actions/workflows/data-keeper.yml/runs?per_page=30" \
+            --jq "[.workflow_runs[] | select(.status != \"completed\")] | length")
+          if [ "$?" -eq 0 ] && [ "${others:-0}" != "0" ]; then
+            echo "Keeper already active ($others). Skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
+        if: steps.gate.outputs.skip != 'true'
 
       - uses: actions/setup-python@v5
+        if: steps.gate.outputs.skip != 'true'
         with:
           python-version: "3.12"
 
       - name: Actualizează doar probabilitatea Fed (Kalshi last price)
+        if: steps.gate.outputs.skip != 'true'
         run: python3 memecoins/ks/update_data.py --fed-only
 
       - name: Commit doar dacă data.json s-a schimbat
+        if: steps.gate.outputs.skip != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

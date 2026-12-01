@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 # grup separat de „kishastreet-data”: cele două workflow-uri ating fișiere diferite
 # (memecoins/mc/* vs memecoins/ks/data.json) și fac pull --rebase înainte de push, deci nu se pot suprascrie.
@@ -20,19 +21,45 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
+      - name: Leave the 15-minute writes to the data keeper
+        id: gate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          others=$(gh api -H "Accept: application/vnd.github+json" \
+            "/repos/${GITHUB_REPOSITORY}/actions/workflows/data-keeper.yml/runs?per_page=30" \
+            --jq "[.workflow_runs[] | select(.status != \"completed\")] | length")
+          api=$?
+          if [ "$api" -eq 0 ] && [ "${others:-0}" != "0" ]; then
+            echo "Keeper already active ($others). Skipping this cron."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "No active keeper. Starting data-keeper.yml."
+          if gh workflow run data-keeper.yml --ref main; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Dispatch failed. This cron will update the memecoins itself."
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
+        if: steps.gate.outputs.skip != 'true'
 
       - uses: actions/setup-python@v5
+        if: steps.gate.outputs.skip != 'true'
         with:
           python-version: "3.12"
 
       - name: Descarcă datele (CoinGecko, Binance, Fear & Greed, GeckoTerminal, DexScreener)
+        if: steps.gate.outputs.skip != 'true'
         env:
           # opțional: dacă e setat secretul X_BEARER_TOKEN, se reîmprospătează și news.json; altfel news.json rămâne neatins
           X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
         run: python3 memecoins/mc/update_data.py
 
       - name: Commit doar dacă mc/data.json sau mc/news.json s-au schimbat
+        if: steps.gate.outputs.skip != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
