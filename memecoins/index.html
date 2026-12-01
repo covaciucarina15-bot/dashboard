@@ -332,7 +332,8 @@ function card(lab,val,d1,date,kind,unit,dp,tv,foot,per){ // kind: 'y' yield (up=
  var a=Math.abs(d1)<0.005?arr('right',MU):arr(d1>0?'up':'down',c);
  var body='<div class="kc-v">'+val+'</div><div class="kc-d">'+a+' <b style="color:'+c+'">'+sg(d1,dp)+unit+'</b> <span>'+(per||'1 lună')+'</span></div>'+(foot!=null?foot:'<div class="kc-dt">'+fd(date)+'</div>');
  if(false&&tv) return '<div class="mb-glass kc-c kc-live"><div class="kc-l">'+lab+'</div><div class="kc-tv" data-sym="'+tv+'"></div><div class="kc-fb">'+body+'</div></div>';
- return '<div class="mb-glass kc-c"><div class="kc-l">'+lab+'</div>'+body+'</div>';}
+ var idattr=lab==='TLT'?' id="kc-tlt"':'';
+ return '<div class="mb-glass kc-c"'+idattr+'><div class="kc-l">'+lab+'</div>'+body+'</div>';}
 var fed=S.DFEDTARU, fl=fed[fed.length-1], f1=fl[1];for(var fi=fed.length-1;fi>=0;fi--){if(Math.abs(fed[fi][1]-fl[1])>0.001){f1=fed[fi][1];break;}}
 var sp=m10[L]-m2[L], sp1=m10[L1]-m2[L1];
 var now=Date.now(),fo=FOMC.filter(function(x){return eod(x[0])>now;})[0];
@@ -343,7 +344,7 @@ var h=card('Dobânda Fed',fn(fl[1])+'%',fl[1]-f1,fl[0],'y',' pp',null,null,'<div
  +card('Diferența 10–2 ani',sg(sp)+' pp',sp-sp1,L,'n',' pp');
 var tl=null; if(T&&T.closes&&T.closes.length){var c=T.closes;tl=c[c.length-1];var t1=at(c,back1m(tl[0]))[1];var pc=(tl[1]/t1-1)*100;h+=card('TLT','$'+fn(tl[1]),pc,tl[0],'a','%',1,'NASDAQ:TLT');} else h+='<div class="mb-glass kc-c"><div class="kc-l">TLT</div><div class="kc-v">n/d</div></div>';
 var kc=document.getElementById('kc-cards');Object.keys(KTV).forEach(function(s){if(KTV[s].el.parentNode)KTV[s].el.parentNode.removeChild(KTV[s].el);});
-kc.innerHTML=h;[].forEach.call(kc.querySelectorAll('.kc-live'),tvMount);tvFlag();
+kc.innerHTML=h;[].forEach.call(kc.querySelectorAll('.kc-live'),tvMount);tvFlag();if(window.KS_PAINT_TLT)try{window.KS_PAINT_TLT();}catch(e){}
 // scenarios over 21 / 63 observations (existing rules)
 function scen(n){var p=com[Math.max(0,com.length-1-n)];var a=Math.round((m2[L]-m2[p])*100)/100,b=Math.round((m30[L]-m30[p])*100)/100,d=Math.round((b-a)*100)/100;
  if(Math.abs(a)<0.05&&Math.abs(b)<0.05)return {t:'stabil',c:W};
@@ -476,24 +477,24 @@ if(window.fetch&&EF&&EF.series)fetch('ks/data.json?t='+Date.now(),{cache:'no-sto
 (function(){
  var G='#5CFFB0', R='#FF6B7A', W='#E8EEFA', MU='#8B95A8';
  var SPEC=[
-  {id:'gold',lab:'Aur',tv:'TVC:GOLD',dp:2},
-  {id:'silver',lab:'Argint',tv:'TVC:SILVER',dp:3},
-  {id:'wti',lab:'Petrol WTI',tv:'TVC:USOIL',alt:'NYMEX:CL1!',dp:2},
-  {id:'brent',lab:'Petrol Brent',tv:'TVC:UKOIL',alt:'NYMEX:BZ1!',dp:2},
-  {id:'plat',lab:'Platină',tv:'TVC:PLATINUM',dp:2},
-  {id:'pall',lab:'Paladiu',tv:'TVC:PALLADIUM',dp:2},
-  {id:'copper',lab:'Cupru',tv:'FX:COPPER',alt:'COMEX:HG1!',dp:4}
+  {id:'gold',lab:'Aur',tv:'COMEX:GC1!',dp:2},
+  {id:'silver',lab:'Argint',tv:'COMEX:SI1!',dp:3},
+  {id:'wti',lab:'Petrol WTI',tv:'NYMEX:CL1!',dp:2},
+  {id:'brent',lab:'Petrol Brent',tv:'NYMEX:BZ1!',alt:'ICEEUR:BRN1!',dp:2},
+  {id:'plat',lab:'Platină',tv:'NYMEX:PL1!',dp:2},
+  {id:'pall',lab:'Paladiu',tv:'NYMEX:PA1!',dp:2},
+  {id:'copper',lab:'Cupru',tv:'COMEX:HG1!',dp:4}
  ];
  var FXSPEC=[
   {id:'vix',lab:'VIX',tv:'CBOE:VIX',alt:'TVC:VIX',dp:2,pfx:''},
-  {id:'dxy',lab:'DXY',tv:'TVC:DXY',alt:'ICEUS:DX1!',dp:2,pfx:''},
-  {id:'nas100',lab:'Nasdaq 100',tv:'NASDAQ:NDX',alt:'CME_MINI:NQ1!',dp:2,pfx:''},
-  {id:'sp500',lab:'S\u0026P 500',tv:'SP:SPX',alt:'CME_MINI:ES1!',dp:2,pfx:''},
+  {id:'dxy',lab:'DXY',tv:'TVC:DXY',dp:2,pfx:''},
+  {id:'nas100',lab:'Nasdaq 100',tv:'NASDAQ:NDX',dp:2,pfx:''},
+  {id:'sp500',lab:'S\u0026P 500',tv:'SP:SPX',dp:2,pfx:''},
   {id:'eurusd',lab:'EUR/USD',tv:'FX:EURUSD',alt:'OANDA:EURUSD',dp:5,pfx:''},
-  {id:'gbpjpy',lab:'GBP/JPY',tv:'FX:GBPJPY',alt:'OANDA:GBPJPY',dp:3,pfx:''},
+  {id:'gbpjpy',lab:'GBP/JPY',tv:'FX:GBPJPY',dp:3,pfx:''},
   {id:'gbpusd',lab:'GBP/USD',tv:'FX:GBPUSD',alt:'OANDA:GBPUSD',dp:5,pfx:''},
-  {id:'dax',lab:'DAX',tv:'XETR:DAX',alt:'TVC:DEU40',dp:2,pfx:''},
-  {id:'nikkei',lab:'Nikkei 225',tv:'TVC:NI225',alt:'OSE:NK2251!',dp:2,pfx:''}
+  {id:'dax',lab:'DAX',tv:'TVC:DEU40',alt:'XETR:DAX',dp:2,pfx:''},
+  {id:'nikkei',lab:'Nikkei 225',tv:'TVC:NI225',dp:2,pfx:''}
  ];
  var ALL=SPEC.concat(FXSPEC);
  var state={src:null,items:{}};
@@ -558,9 +559,26 @@ if(window.fetch&&EF&&EF.series)fetch('ks/data.json?t='+Date.now(),{cache:'no-sto
    return tvQuote(spec.alt).then(function(v){v.id=spec.id;return v;});
   });
  }
+ var tltLive=null;
+ function paintTlt(){
+  var el=document.getElementById('kc-tlt');
+  if(!el||!tltLive||tltLive.px==null) return;
+  var it=tltLive, dp=2, ch=it.chg, chp=it.chp;
+  if(ch==null&&chp!=null) ch=it.px-it.px/(1+chp/100);
+  if(chp==null&&ch!=null&&(it.px-ch)!==0) chp=100*ch/(it.px-ch);
+  var flat=!(chp!=null&&Math.abs(chp)>=0.02);
+  var c=flat?MU:(ch>0?G:R);
+  var a=flat?arr('right',MU):arr(ch>0?'up':'down',c);
+  var line=a+' <b style="color:'+c+'">'+sg(ch,dp)+' ('+sg(chp,2)+'%)</b>';
+  el.innerHTML='<div class="kc-l">TLT</div><div class="kc-v">$'+fnr(it.px,dp)+'</div><div class="kc-d">'+line+'</div>';
+ }
+ window.KS_PAINT_TLT=paintTlt;
+ function onKsTab(){ return (location.hash||'').slice(1)==='kishastreet' && document.visibilityState!=='hidden'; }
  function live(){
-  if((location.hash||'').slice(1)!=='kishastreet') return;
-  Promise.all(ALL.map(function(s){return tvOne(s).then(function(v){return v;},function(){return null;});})).then(function(rows){
+  if(!onKsTab()) return;
+  var jobs=ALL.map(function(s){return tvOne(s).then(function(v){return v;},function(){return null;});});
+  jobs.push(tvQuote('NASDAQ:TLT').then(function(v){tltLive=v;paintTlt();return null;},function(){return null;}));
+  Promise.all(jobs).then(function(rows){
    var items={};
    for(var i=0;i<rows.length;i++) if(rows[i]) items[rows[i].id]={px:rows[i].px,chg:rows[i].chg,chp:rows[i].chp};
    apply(items,'live');
@@ -571,7 +589,8 @@ if(window.fetch&&EF&&EF.series)fetch('ks/data.json?t='+Date.now(),{cache:'no-sto
  if(window.fetch) fetch('ks/data.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json();}).then(function(J){fromMk(J&&J.mk);fromFx(J&&J.fx);}).catch(function(){});
  live();
  setInterval(live,60000);
- window.addEventListener('hashchange',function(){ if((location.hash||'').slice(1)==='kishastreet') live(); });
+ window.addEventListener('hashchange',function(){ if(onKsTab()) live(); });
+ document.addEventListener('visibilitychange',function(){ if(onKsTab()) live(); });
 })();
 </script>
 <script>
