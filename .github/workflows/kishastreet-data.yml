@@ -2,10 +2,8 @@ name: Kishastreet date
 
 on:
   schedule:
-    - cron: "30 0 * * *"
-    - cron: "30 12 * * *"
-    - cron: "0 15 * * *"
-    - cron: "30 22 * * *"
+    # la 15 minute, decalat față de memecoins-data (9,24,39,54) ca să nu pornească odată
+    - cron: "2,17,32,47 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -18,7 +16,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
 
@@ -26,7 +24,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Descarcă datele (FRED, Trezoreria SUA, Yahoo TLT)
+      - name: Descarcă datele (prețuri și Fed la fiecare rulare; FRED și prognozele mai rar)
         run: python3 memecoins/ks/update_data.py
 
       - name: Commit doar dacă data.json s-a schimbat
@@ -39,5 +37,8 @@ jobs:
             exit 0
           fi
           git commit -m "Kishastreet: date actualizate automat"
-          git pull --rebase origin "${GITHUB_REF_NAME}"
-          git push origin HEAD:"${GITHUB_REF_NAME}"
+          for i in 1 2 3; do
+            git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin HEAD:"${GITHUB_REF_NAME}" && exit 0
+            echo "push eșuat, reîncerc ($i)"; sleep $((i * 10))
+          done
+          exit 1

@@ -2,7 +2,8 @@ name: Memecoins date
 
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    # la 15 minute, decalat față de kishastreet-data (2,17,32,47)
+    - cron: "9,24,39,54 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -17,7 +18,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
 
