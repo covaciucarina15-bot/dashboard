@@ -9,6 +9,12 @@ Scrie memecoins/ks/data.json = {"fred": {fetched, series}, "tlt": {...}, "fc": {
 - Crypto (cr): BTC/ETH/SOL Binance 24h (rezervă TradingView), BTC.D/ETH.D/USDT.D/TOTAL/TOTAL2/TOTAL3/IBIT/ETHA din scanner-ul TradingView
   (rezervă CoinGecko /global), volum 24h CoinGecko /global, Fear & Greed alternative.me (30 de zile), Altcoin Season calculat (vezi alt_season).
 - --fed-only: actualizează doar fc.fed.prob din last_price_dollars al pieței KXFED-<ședință>-T<prag DFEDTARU>, fără celelalte surse.
+- Money flow (`money_flow`, widget „Unde s-au dus banii"): variații pe 1/7/30/90 de zile calendaristice
+  din închideri zilnice (nu Perf.W). Yahoo Finance chart API (DX-Y.NYB, TLT, ^GSPC, ^NDX, GC=F, SI=F,
+  CL=F, HG=F, BTC-USD); TOTAL3 = capitalizare globală CoinMarketCap × (1 − dominanța BTC − dominanța ETH).
+  Aur/argint sunt futures COMEX (Yahoo GC=F / SI=F), nu spot XAU/XAG — prețurile spot (TVC:GOLD/SILVER) diferă,
+  deci pagina folosește doar pct-ul din data.json pentru aceste două. Eșec: se păstrează money_flow anterior
+  și simbolul intră în status.failed, ca la celelalte surse.
 Dacă o sursă eșuează, se păstrează ultimele valori bune din data.json existent. Ieșire mereu cu cod 0."""
 import csv, io, json, os, sys, time, datetime as dt, urllib.request, urllib.parse, http.cookiejar
 
@@ -526,12 +532,162 @@ def alt_season(n_want=50, days=90, hist_days=30):
 
 cr = cr_update(prev.get("cr"))
 
+
+# --- Money flow (Unde s-au dus banii): variații pe zile calendaristice din închideri zilnice
+# Yahoo (DXY, TLT, S&P, Nasdaq, GC=F, SI=F, CL=F, HG=F, BTC-USD). TOTAL3 din istoric public CMC.
+# Pentru un simbol eșuat se păstrează ultima valoare; dacă toate cad, rămâne money_flow anterior.
+MF_YAHOO = [
+    ("dxy", "DX-Y.NYB", "TVC:DXY", True),
+    ("tlt", "TLT", "NASDAQ:TLT", True),
+    ("spx", "^GSPC", "SP:SPX", True),
+    ("ndx", "^NDX", "NASDAQ:NDX", True),
+    # futures COMEX, nu spot — live overlay oprit (TVC:GOLD / TVC:SILVER diferă material)
+    ("gold", "GC=F", "TVC:GOLD", False),
+    ("silver", "SI=F", "TVC:SILVER", False),
+    ("wti", "CL=F", "NYMEX:CL1!", True),
+    ("copper", "HG=F", "COMEX:HG1!", True),
+    ("btc", "BTC-USD", "BINANCE:BTCUSDT", True),
+]
+MF_PERIODS = (1, 7, 30, 90)
+
+def mf_on_or_before(rows, target):
+    hit = None
+    for d, c in rows:
+        if d <= target:
+            hit = (d, c)
+        else:
+            break
+    return hit
+
+def mf_yahoo_rows(sym):
+    url = "https://query1.finance.yahoo.com/v8/finance/chart/" + urllib.parse.quote(sym, safe="") + "?range=1y&interval=1d"
+    r = json.loads(yahoo_body(url))["chart"]["result"][0]
+    meta = r["meta"]
+    off = meta.get("gmtoffset", 0)
+    rows = []
+    for ts, c in zip(r.get("timestamp") or [], (r.get("indicators") or {}).get("quote", [{}])[0].get("close") or []):
+        if c is None:
+            continue
+        rows.append((dt.datetime.fromtimestamp(ts + off, UTC).strftime("%Y-%m-%d"), float(c)))
+    px = meta.get("regularMarketPrice")
+    rmt = meta.get("regularMarketTime")
+    latest_d = dt.datetime.fromtimestamp(rmt + off, UTC).strftime("%Y-%m-%d") if rmt else (rows[-1][0] if rows else None)
+    if px is not None and latest_d:
+        if rows and rows[-1][0] == latest_d:
+            rows[-1] = (latest_d, float(px))
+        elif not rows or rows[-1][0] < latest_d:
+            rows.append((latest_d, float(px)))
+    if not rows:
+        raise RuntimeError("fără închideri")
+    latest_px = float(px if px is not None else rows[-1][1])
+    return rows, latest_d, latest_px
+
+def mf_total3_rows():
+    start = int((now_utc - dt.timedelta(days=200)).timestamp())
+    end = int(now_utc.timestamp())
+    url = "https://api.coinmarketcap.com/data-api/v3/global-metrics/quotes/historical?timeEnd=%d&timeStart=%d&interval=1d" % (end, start)
+    j = json.loads(get(url, ua="Mozilla/5.0", timeout=40, tries=2))
+    quotes = (j.get("data") or {}).get("quotes") or []
+    acc = {}
+    for q in quotes:
+        d = (q.get("timestamp") or "")[:10]
+        btc, eth = q.get("btcDominance"), q.get("ethDominance")
+        mcap = ((q.get("quote") or [{}])[0]).get("totalMarketCap")
+        if not d or mcap is None or btc is None or eth is None:
+            continue
+        acc[d] = float(mcap) * (1.0 - (float(btc) + float(eth)) / 100.0)
+    rows = sorted(acc.items())
+    if not rows:
+        raise RuntimeError("fără istoric TOTAL3")
+    latest_d, latest_px = rows[-1][0], rows[-1][1]
+    try:
+        j2 = json.loads(get("https://api.coinmarketcap.com/data-api/v3/global-metrics/quotes/latest", ua="Mozilla/5.0", timeout=20, tries=2))
+        data = (j2.get("data") or {})
+        btc, eth = data.get("btcDominance"), data.get("ethDominance")
+        q0 = ((data.get("quotes") or [None])[0]) or {}
+        mcap = q0.get("totalMarketCap")
+        lu = q0.get("last_updated") or ""
+        if mcap is not None and btc is not None and eth is not None:
+            px = float(mcap) * (1.0 - (float(btc) + float(eth)) / 100.0)
+            try:
+                from zoneinfo import ZoneInfo
+                ld = dt.datetime.fromisoformat(lu.replace("Z", "+00:00")).astimezone(ZoneInfo("Europe/Amsterdam")).date().isoformat()
+            except Exception:
+                ld = (lu[:10] if len(lu) >= 10 else latest_d)
+            if ld:
+                if rows[-1][0] == ld:
+                    rows[-1] = (ld, px)
+                elif rows[-1][0] < ld:
+                    rows.append((ld, px))
+                latest_d, latest_px = ld, px
+    except Exception as e:
+        log("mf TOTAL3 latest sărit", e)
+    return rows, latest_d, latest_px
+
+def money_flow_update(prev_mf):
+    prev_items = (prev_mf or {}).get("items") or {}
+    items, src_fail = {}, []
+    try:
+        from zoneinfo import ZoneInfo
+        asof_d = now_utc.astimezone(ZoneInfo("Europe/Amsterdam")).date().isoformat()
+    except Exception:
+        asof_d = now_utc.date().isoformat()
+    today = dt.date.fromisoformat(asof_d)
+
+    def pack(key, sym, tv, live, rows, latest_d, latest_px):
+        refs, pcts = {}, {}
+        for n in MF_PERIODS:
+            target = (today - dt.timedelta(days=n)).isoformat()
+            hit = mf_on_or_before(rows, target)
+            if hit and latest_px and hit[1]:
+                refs[str(n)] = {"d": hit[0], "px": hit[1]}
+                pcts[str(n)] = 100.0 * (latest_px / hit[1] - 1.0)
+            else:
+                refs[str(n)] = None
+                pcts[str(n)] = None
+        return {"id": key, "sym": sym, "tv": tv, "live": bool(live), "latest": latest_px,
+                "latest_date": latest_d, "ref": refs, "pct": pcts}
+
+    for key, sym, tv, live in MF_YAHOO:
+        try:
+            rows, latest_d, latest_px = mf_yahoo_rows(sym)
+            items[key] = pack(key, sym, tv, live, rows, latest_d, latest_px)
+            log("mf", key, {k: (round(v, 3) if v is not None else None) for k, v in items[key]["pct"].items()})
+        except Exception as e:
+            src_fail.append(sym)
+            log("mf eșuat", sym, e)
+            if prev_items.get(key):
+                items[key] = prev_items[key]
+        time.sleep(0.15)
+
+    try:
+        rows, latest_d, latest_px = mf_total3_rows()
+        items["total3"] = pack("total3", "CRYPTOCAP:TOTAL3", "CRYPTOCAP:TOTAL3", False, rows, latest_d, latest_px)
+        log("mf", "total3", {k: (round(v, 3) if v is not None else None) for k, v in items["total3"]["pct"].items()})
+    except Exception as e:
+        src_fail.append("TOTAL3")
+        log("mf eșuat TOTAL3", e)
+        if prev_items.get("total3"):
+            items["total3"] = prev_items["total3"]
+
+    if src_fail:
+        failed.extend(src_fail)
+    if not items:
+        return prev_mf or {}
+    return {"fetched": now_utc.isoformat(timespec="seconds").replace("+00:00", "Z"),
+            "asof": asof_d,
+            "source": "Yahoo Finance (daily closes); gold/silver: COMEX futures GC=F/SI=F; TOTAL3: CoinMarketCap global mcap × (1 − BTC − ETH dominance)",
+            "failed": src_fail, "items": items}
+
+mf = money_flow_update(prev.get("money_flow"))
+
+
 if not series and not tlt:
     log("nimic descărcat și nimic salvat: nu scriu data.json"); sys.exit(0)
 
 def strip(o):  # câmpurile de timp nu intră în comparație (commit doar dacă datele s-au schimbat)
-    return {"fc": o.get("fc"), "fred": {"series": (o.get("fred") or {}).get("series")}, "tlt": {k: v for k, v in (o.get("tlt") or {}).items() if k != "fetched"}, "mk": {k: v for k, v in (o.get("mk") or {}).items() if k != "fetched"}, "fx": {k: v for k, v in (o.get("fx") or {}).items() if k != "fetched"}, "cr": {k: v for k, v in (o.get("cr") or {}).items() if k != "fetched"}}
-new = {"fred": {"fetched": now_utc.strftime("%Y-%m-%d %H:%M"), "series": series}, "tlt": tlt or {}, "fc": fc, "mk": mk, "fx": fx, "cr": cr, "updated": now_utc.isoformat(timespec="seconds").replace("+00:00", "Z")}
+    return {"fc": o.get("fc"), "fred": {"series": (o.get("fred") or {}).get("series")}, "tlt": {k: v for k, v in (o.get("tlt") or {}).items() if k != "fetched"}, "mk": {k: v for k, v in (o.get("mk") or {}).items() if k != "fetched"}, "fx": {k: v for k, v in (o.get("fx") or {}).items() if k != "fetched"}, "cr": {k: v for k, v in (o.get("cr") or {}).items() if k != "fetched"}, "money_flow": {k: v for k, v in (o.get("money_flow") or {}).items() if k != "fetched"}}
+new = {"fred": {"fetched": now_utc.strftime("%Y-%m-%d %H:%M"), "series": series}, "tlt": tlt or {}, "fc": fc, "mk": mk, "fx": fx, "cr": cr, "money_flow": mf, "updated": now_utc.isoformat(timespec="seconds").replace("+00:00", "Z")}
 if prev and strip(prev) == strip(new):
     log("date neschimbate: nu rescriu data.json"); sys.exit(0)
 new["status"] = {"failed": failed, "treasury": treas}
