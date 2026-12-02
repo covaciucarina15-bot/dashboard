@@ -17,6 +17,14 @@ Scrie memecoins/ks/data.json = {"fred": {fetched, series}, "tlt": {...}, "fc": {
   Aur/argint sunt futures COMEX (Yahoo GC=F / SI=F), nu spot XAU/XAG — prețurile spot (TVC:GOLD/SILVER) diferă,
   deci pagina folosește doar pct-ul din data.json pentru aceste două. Eșec: se păstrează money_flow anterior
   și simbolul intră în status.failed, ca la celelalte surse.
+- ETF flows (`etf`, widget „Intră sau ies banii din ETF-uri?"): fluxuri nete zilnice (US$ mil.) ale ETF-urilor spot Bitcoin și Ethereum din SUA,
+  de la Farside Investors (paginile „all data"; Farside răspunde 403 la User-Agent-ul implicit urllib, deci se trimite User-Agent de browser).
+  1Z = ultima zi de tranzacționare publicată; 7Z/30Z/90Z = suma zilelor de tranzacționare din ultimele 7/30/90 zile calendaristice care se
+  termină la ultima zi publicată (data > ultima − N zile). Pe secțiune: rândul Total + 3 fonduri FIXE (cele mai mari după AUM, nu după flux).
+  Clasamentul AUM (verificat 2026-12-02): stockanalysis.com/list/bitcoin-etfs și /ethereum-etfs (Assets), confirmat de coin365.io/etf/bitcoin și /ethereum
+  și de cryptonisation.pro (ETH) și ishares.com (ETHA). BTC: IBIT 44,11 mld., FBTC 10,09 mld., GBTC 7,20 mld. (urmează BTC Mini 3,58 mld.).
+  ETH: ETHA 4,18 mld., ETH (Grayscale Mini) 1,47 mld., ETHE 1,11 mld. (urmează FETH 0,99 mld.). Lista e în ETF_FUNDS; se schimbă doar manual.
+  Nu se suprascrie niciodată cu o dată mai veche; eșec: se păstrează `etf` anterior, iar în status.failed intră ETF-BTC / ETF-ETH (detalii în status.etf).
 Dacă o sursă eșuează, se păstrează ultimele valori bune din data.json existent. Ieșire mereu cu cod 0."""
 import csv, io, json, os, sys, time, datetime as dt, urllib.request, urllib.parse, http.cookiejar
 
@@ -809,15 +817,116 @@ def money_flow_update(prev_mf):
 mf = money_flow_update(prev.get("money_flow"))
 
 
+# --- ETF flows (Intră sau ies banii din ETF-uri?): Farside Investors, US$ milioane
+# Cele 3 fonduri afișate sunt FIXE = cele mai mari după AUM (nu după flux). Sursă AUM: stockanalysis.com/list/{bitcoin,ethereum}-etfs
+# (coloana Assets), verificat 2026-12-02 cu coin365.io/etf/{bitcoin,ethereum}, cryptonisation.pro/en/crypto-etf/ethereum-etf, ishares.com (ETHA).
+ETF_AUM_ASOF = "2026-12-02"
+ETF_AUM_SOURCE = "stockanalysis.com ETF lists (Assets), confirmed by coin365.io and cryptonisation.pro"
+ETF_FUNDS = {
+    "btc": {"url": "https://farside.co.uk/bitcoin-etf-flow-all-data/", "key": "BTC", "total_name": "Total Bitcoin", "total_ticker": "BTC ETF",
+            "funds": [("IBIT", "BlackRock", 44110), ("FBTC", "Fidelity", 10090), ("GBTC", "Grayscale", 7200)]},
+    "eth": {"url": "https://farside.co.uk/ethereum-etf-flow-all-data/", "key": "ETH", "total_name": "Total Ethereum", "total_ticker": "ETH ETF",
+            "funds": [("ETHA", "BlackRock", 4180), ("ETH", "Grayscale Mini", 1470), ("ETHE", "Grayscale", 1110)]},
+}
+ETF_PERIODS = (1, 7, 30, 90)
+
+def etf_cell_num(t):
+    t = (t or "").strip().replace("\xa0", " ").replace("$", "").replace(",", "").replace("*", "").strip()
+    if t in ("", "-", "–", "—"): return None
+    neg = t.startswith("(") and t.endswith(")")
+    if neg: t = t[1:-1]
+    v = float(t)
+    return -v if neg else v
+
+def etf_parse_farside(html):
+    """Farside: <tr> nenchise -> aplatizăm celulele și tăiem la fiecare dată. Întoarce (coloane, {dată: {coloană: valoare|None}})."""
+    import re
+    i = html.find('<table class="etf"')
+    if i < 0: i = html.find("<table")
+    j = html.find("</table>", i)
+    if i < 0 or j < 0: raise RuntimeError("tabel Farside lipsă")
+    cells = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", c[1]).replace("&nbsp;", " ")).strip() for c in re.findall(r"<t([dh])[^>]*>(.*?)</t\1>", html[i:j], re.S)]
+    dre = re.compile(r"^(\d{1,2}) ([A-Za-z]{3}) (\d{4})$")
+    first = next((k for k, c in enumerate(cells) if dre.match(c)), None)
+    if first is None: raise RuntimeError("fără date în tabel")
+    head = cells[:first]
+    if "Total" not in head: raise RuntimeError("antet fără Total")
+    cols = head[: head.index("Total") + 1]          # [Date/'' , fonduri..., Total]; urmează rânduri Fee/Seed, ignorate
+    n = len(cols)
+    mons = {m: k + 1 for k, m in enumerate(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])}
+    rows = {}
+    for k in range(first, len(cells)):
+        m = dre.match(cells[k])
+        if not m or k + n > len(cells): continue
+        chunk = cells[k + 1: k + n]
+        if any(dre.match(x) for x in chunk): continue   # rând trunchiat
+        d = dt.date(int(m.group(3)), mons[m.group(2)], int(m.group(1))).isoformat()
+        rows[d] = {cols[q + 1]: etf_cell_num(chunk[q]) for q in range(n - 1)}
+    return cols[1:], rows
+
+def etf_build(cfg, html):
+    cols, rows = etf_parse_farside(html)
+    fund_cols = cols[:-1]
+    for t, _n, _a in cfg["funds"]:
+        if t not in fund_cols: raise RuntimeError("fond lipsă în Farside: " + t)
+    # zi publicată = cel puțin un fond are valoare (rândurile viitoare/sărbători sunt doar „-")
+    pub = sorted(d for d, r in rows.items() if any(r.get(c) is not None for c in fund_cols))
+    if not pub: raise RuntimeError("nicio zi publicată")
+    latest = pub[-1]
+    # control de coerență pe ultimele zile: suma fondurilor ~ coloana Total (prinde coloane decalate)
+    for d in pub[-10:]:
+        r = rows[d]; sm = sum(r[c] or 0.0 for c in fund_cols); tt = r.get("Total")
+        if tt is None or abs(sm - tt) > 1.0: raise RuntimeError("suma fondurilor ≠ Total pe %s (%.1f vs %s)" % (d, sm, tt))
+    ld = dt.date.fromisoformat(latest)
+    def agg(col):
+        out = {}
+        for n in ETF_PERIODS:
+            lo = (ld - dt.timedelta(days=n)).isoformat()
+            if n == 1: days = [latest]
+            else: days = [d for d in pub if lo < d <= latest]
+            out[str(n)] = round(sum(rows[d].get(col) or 0.0 for d in days), 1)
+        return out
+    return {"latest_date": latest, "unit": "USD mil.",
+            "aum_source": ETF_AUM_SOURCE, "aum_asof": ETF_AUM_ASOF,
+            "total_name": cfg["total_name"], "total_ticker": cfg["total_ticker"],
+            "total": agg("Total"),
+            "funds": [{"ticker": t, "name": nm, "aum_musd": a, "p": agg(t)} for t, nm, a in cfg["funds"]]}
+
+def etf_update(prev_etf):
+    prev_etf = prev_etf if isinstance(prev_etf, dict) else {}
+    out = {k: v for k, v in prev_etf.items() if k in ETF_FUNDS}
+    st = {}
+    for key, cfg in ETF_FUNDS.items():
+        try:
+            new = etf_build(cfg, get(cfg["url"], ua=CHROME, timeout=40, tries=3))
+            old = out.get(key) or {}
+            if old.get("latest_date") and new["latest_date"] < old["latest_date"]:
+                st[key] = {"status": "păstrat (dată mai veche)", "latest": old["latest_date"], "seen": new["latest_date"]}
+            else:
+                out[key] = new; st[key] = {"status": "ok", "latest": new["latest_date"]}
+            log("etf", key, new["latest_date"], new["total"])
+        except Exception as e:
+            failed.append("ETF-" + cfg["key"]); st[key] = {"status": "eșuat", "error": str(e)[:200]}
+            log("etf eșuat", key, e)
+    if not any(k in out for k in ETF_FUNDS):
+        return prev_etf, st
+    dates = [out[k]["latest_date"] for k in ETF_FUNDS if k in out]
+    out["asof"] = max(dates)
+    out["source"] = "Farside Investors (US$ mil.)"
+    out["fetched"] = now_utc.isoformat(timespec="seconds").replace("+00:00", "Z")
+    return out, st
+
+etf, etf_status = etf_update(prev.get("etf"))
+
 if not series and not tlt:
     log("nimic descărcat și nimic salvat: nu scriu data.json"); sys.exit(0)
 
 def strip(o):  # câmpurile de timp nu intră în comparație (commit doar dacă datele s-au schimbat)
-    return {"fc": o.get("fc"), "fred": {"series": (o.get("fred") or {}).get("series")}, "tlt": {k: v for k, v in (o.get("tlt") or {}).items() if k != "fetched"}, "mk": {k: v for k, v in (o.get("mk") or {}).items() if k != "fetched"}, "fx": {k: v for k, v in (o.get("fx") or {}).items() if k != "fetched"}, "cr": {k: v for k, v in (o.get("cr") or {}).items() if k != "fetched"}, "money_flow": {k: v for k, v in (o.get("money_flow") or {}).items() if k != "fetched"}}
-new = {"fred": {"fetched": now_utc.strftime("%Y-%m-%d %H:%M"), "series": series}, "tlt": tlt or {}, "fc": fc, "mk": mk, "fx": fx, "cr": cr, "money_flow": mf, "updated": now_utc.isoformat(timespec="seconds").replace("+00:00", "Z")}
+    return {"fc": o.get("fc"), "fred": {"series": (o.get("fred") or {}).get("series")}, "tlt": {k: v for k, v in (o.get("tlt") or {}).items() if k != "fetched"}, "mk": {k: v for k, v in (o.get("mk") or {}).items() if k != "fetched"}, "fx": {k: v for k, v in (o.get("fx") or {}).items() if k != "fetched"}, "cr": {k: v for k, v in (o.get("cr") or {}).items() if k != "fetched"}, "money_flow": {k: v for k, v in (o.get("money_flow") or {}).items() if k != "fetched"}, "etf": {k: v for k, v in (o.get("etf") or {}).items() if k != "fetched"}}
+new = {"fred": {"fetched": now_utc.strftime("%Y-%m-%d %H:%M"), "series": series}, "tlt": tlt or {}, "fc": fc, "mk": mk, "fx": fx, "cr": cr, "money_flow": mf, "etf": etf, "updated": now_utc.isoformat(timespec="seconds").replace("+00:00", "Z")}
 if prev and strip(prev) == strip(new):
     log("date neschimbate: nu rescriu data.json"); sys.exit(0)
-new["status"] = {"failed": failed, "treasury": treas}
+new["status"] = {"failed": failed, "treasury": treas, "etf": etf_status}
 with open(OUT, "w", encoding="utf-8") as f: json.dump(new, f, separators=(",", ":"), ensure_ascii=False)
 log("scris", OUT, "eșuate:", failed or "niciuna")
 sys.exit(0)
