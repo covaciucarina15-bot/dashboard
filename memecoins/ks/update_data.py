@@ -2,7 +2,9 @@
 """Kishastreet: actualizare automată a datelor (rulează în GitHub Actions, doar biblioteca standard, fără chei API).
 Scrie memecoins/ks/data.json = {"fred": {fetched, series}, "tlt": {...}, "fc": {cpi, core, unrate, nfp, fed}, "mk": {materii prime Yahoo}, "fx": {forex și indici Yahoo}, "updated": ISO UTC}.
 - FRED: CSV public fredgraph (aceleași serii ca kishastreet/fetch_fred.py).
-- US Treasury Daily Par Yield Curve: completează DGS2/10/30 cu zilele mai noi decât FRED (dacă e coerent).
+- US Treasury Daily Par Yield Curve (CSV luna curentă + arhivă anuală, rezervă yield.xml): se preia întâi
+  și se îmbină în fred.series pentru punctele de curbă (DGS3MO…DGS30). Pe datele comune câștigă Treasury;
+  FRED rămâne istoric și rezervă. T10Y2Y = 10Y − 2Y (rotunjit la 2 zecimale). Un eșec Treasury lasă FRED neschimbat.
 - TLT: Yahoo Finance chart API (închideri zilnice; bara zilei curente e scoasă cât timp piața e deschisă).
 - Materii prime (mk): Yahoo Finance futures GC=F, SI=F, CL=F, BZ=F, PL=F, PA=F, HG=F (preț + închiderea anterioară).
 - Forex și indici (fx): Yahoo Finance ^VIX, DX-Y.NYB, ^NDX, ^GSPC, EURUSD=X, GBPJPY=X, GBPUSD=X, ^GDAXI, ^N225 (preț + închiderea anterioară).
@@ -22,7 +24,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "data.json")
 SERIES = ["DGS3MO", "DGS6MO", "DGS1", "DGS2", "DGS3", "DGS5", "DGS7", "DGS10", "DGS20", "DGS30",
           "DFEDTARU", "T10Y2Y", "T10YIE", "PAYEMS", "UNRATE", "CPIAUCSL", "CPILFESL"]
-TREAS_COLS = {"DGS2": "2 Yr", "DGS10": "10 Yr", "DGS30": "30 Yr"}
+TREAS_COLS = {
+    "DGS3MO": "3 Mo", "DGS6MO": "6 Mo", "DGS1": "1 Yr", "DGS2": "2 Yr",
+    "DGS3": "3 Yr", "DGS5": "5 Yr", "DGS7": "7 Yr", "DGS10": "10 Yr",
+    "DGS20": "20 Yr", "DGS30": "30 Yr",
+}
+TREAS_XML = {
+    "DGS3MO": "BC_3MONTH", "DGS6MO": "BC_6MONTH", "DGS1": "BC_1YEAR", "DGS2": "BC_2YEAR",
+    "DGS3": "BC_3YEAR", "DGS5": "BC_5YEAR", "DGS7": "BC_7YEAR", "DGS10": "BC_10YEAR",
+    "DGS20": "BC_20YEAR", "DGS30": "BC_30YEAR",
+}
 UTC = dt.timezone.utc
 today = dt.datetime.now(UTC).date()
 START = (today - dt.timedelta(days=760)).isoformat()
@@ -162,7 +173,7 @@ except Exception:
 if skip_slow:
     series = {k: [list(p) for p in v] for k, v in pfred.items()}
     treas = (prev.get("status") or {}).get("treasury") or {"status": "sărit"}
-    log("FRED și Trezoreria sărite, ultima", _fst)
+    log("FRED sărit, ultima", _fst, "(Treasury se încearcă oricum)")
 else:
     for s in SERIES:
         try:
@@ -180,40 +191,156 @@ else:
             failed.append(s); log("FRED eșuat", s, e)
             if pfred.get(s): series[s] = pfred[s]
 
-# --- Trezoreria SUA: zile mai noi decât FRED pentru DGS2/10/30
-treas = {"status": "sărit" if skip_slow else "neîncercat"}
-if not skip_slow:
-  try:
-    rows = []
-    for y in sorted({today.year, (today - dt.timedelta(days=10)).year}):
-        raw = get("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"
-                  f"{y}/all?type=daily_treasury_yield_curve&field_tdr_date_value={y}&page&_format=csv", ua="Mozilla/5.0", tries=2)
-        rows += list(csv.DictReader(io.StringIO(raw)))
-    tv = {}
+# --- Trezoreria SUA: par yield curve (întâi; FRED rămâne istoric + rezervă)
+# Endpointurile vechi daily-treasury-rates.csv/all și xml?data=daily_treasury_yield_curve dau 404.
+def treas_parse_date(s):
+    s = (s or "").strip()
+    if not s:
+        return None
+    parts = s.replace("/", "-").split("-")
+    if len(parts) != 3:
+        return None
+    a, b, c = parts[0], parts[1], parts[2]
+    mon = {"JAN": 1, "FEB": 2, "MAR": 3, "APR": 4, "MAY": 5, "JUN": 6,
+           "JUL": 7, "AUG": 8, "SEP": 9, "OCT": 10, "NOV": 11, "DEC": 12}
+    try:
+        if a.isdigit() and c.isdigit() and b.isalpha():
+            m = mon.get(b.upper())
+            y = int(c)
+            if y < 100:
+                y += 2000
+            return f"{y}-{m:02d}-{int(a):02d}" if m else None
+        if a.isdigit() and b.isdigit() and c.isdigit():
+            y = int(c)
+            if y < 100:
+                y += 2000
+            return f"{y}-{int(a):02d}-{int(b):02d}"
+    except Exception:
+        return None
+    return None
+
+def treas_add_csv(tv, raw):
+    rows = list(csv.DictReader(io.StringIO(raw)))
+    n = 0
+    horizon = (today + dt.timedelta(days=1)).isoformat()
     for r in rows:
+        day = treas_parse_date(r.get("Date") or r.get("date") or "")
+        if not day or day > horizon:
+            continue
+        vals = {}
+        for sid, col in TREAS_COLS.items():
+            cell = r.get(col)
+            if cell in (None, "", "."):
+                continue
+            try:
+                v = float(cell)
+            except ValueError:
+                continue
+            if 0 < v < 25:
+                vals[sid] = v
+        if vals:
+            tv.setdefault(day, {}).update(vals)
+            n += 1
+    return n
+
+def treas_add_xml(tv, raw):
+    n = 0
+    horizon = (today + dt.timedelta(days=1)).isoformat()
+    for ch in raw.split("<G_NEW_DATE>")[1:]:
+        day = None
+        a, b = ch.find("<NEW_DATE>"), ch.find("</NEW_DATE>")
+        if a >= 0 and b > a:
+            day = treas_parse_date(ch[a + 10:b])
+        if not day:
+            a, b = ch.find("<BID_CURVE_DATE>"), ch.find("</BID_CURVE_DATE>")
+            if a >= 0 and b > a:
+                day = treas_parse_date(ch[a + 16:b])
+        if not day or day > horizon:
+            continue
+        vals = {}
+        for sid, tag in TREAS_XML.items():
+            a, b = ch.find("<%s>" % tag), ch.find("</%s>" % tag)
+            if a < 0 or b < 0:
+                continue
+            try:
+                v = float(ch[a + len(tag) + 2:b].strip())
+            except ValueError:
+                continue
+            if 0 < v < 25:
+                vals[sid] = v
+        if vals:
+            tv.setdefault(day, {}).update(vals)
+            n += 1
+    return n
+
+def treas_load():
+    tv, errors = {}, []
+    urls = ["https://home.treasury.gov/resource-center/data-chart-center/interest-rates/current-month/par-yield-curve/csv/current-month.csv"]
+    for y in sorted({today.year, (today - dt.timedelta(days=40)).year}):
+        urls.append("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/par-yield-curve-rates-%d.csv" % y)
+    for url in urls:
         try:
-            m, d, y = r["Date"].split("/"); day = f"{y}-{int(m):02d}-{int(d):02d}"
-            vals = {k: float(r[c]) for k, c in TREAS_COLS.items()}
-            if all(0 < v < 25 for v in vals.values()): tv[day] = vals
-        except Exception: pass
-    if not tv: raise RuntimeError("niciun rând valid")
-    added = []
-    if all(series.get(k) for k in TREAS_COLS):
-        last = min(series[k][-1][0] for k in TREAS_COLS)
-        # coerență: în zilele comune, Treasury și FRED trebuie să coincidă (FRED preia aceleași cifre)
-        common = [d for d in tv if all(d in dict(series[k]) for k in TREAS_COLS)]
-        bad = [d for d in common[-10:] if any(abs(dict(series[k])[d] - tv[d][k]) > 0.02 for k in TREAS_COLS)]
-        if bad: raise RuntimeError(f"nepotrivire cu FRED în {len(bad)} zile, nu adaug")
-        for day in sorted(d for d in tv if d > last):
-            for k in TREAS_COLS:
-                if series[k][-1][0] < day:
-                    if abs(tv[day][k] - series[k][-1][1]) > 0.75: raise RuntimeError(f"salt suspect {k} {day}")
-                    series[k].append([day, round(tv[day][k], 3)])
-            added.append(day)
-    treas = {"status": "ok", "latest": max(tv), "added": added}
-    log("Treasury ok, ultima zi", max(tv), "adăugat", added)
-  except Exception as e:
-    treas = {"status": "eșuat", "error": str(e)[:200]}; log("Treasury eșuat (ignorat):", e)
+            raw = get(url, ua="Mozilla/5.0", tries=2)
+            if "<html" in raw[:400].lower():
+                raise RuntimeError("HTML în loc de CSV")
+            n = treas_add_csv(tv, raw)
+            if not n:
+                raise RuntimeError("niciun rând valid")
+            log("Treasury CSV", n, "zile din", url.rsplit("/", 1)[-1])
+        except Exception as e:
+            errors.append(str(e)[:120])
+            log("Treasury CSV sărit", url[:90], e)
+    if not tv:
+        try:
+            raw = get("https://home.treasury.gov/sites/default/files/interest-rates/yield.xml", ua="Mozilla/5.0", tries=2)
+            n = treas_add_xml(tv, raw)
+            if not n:
+                raise RuntimeError("xml gol")
+            log("Treasury XML", n, "zile")
+        except Exception as e:
+            errors.append(str(e)[:120])
+            log("Treasury XML sărit", e)
+    if not tv:
+        raise RuntimeError("niciun rând valid" + (("; " + "; ".join(errors)) if errors else ""))
+    return tv
+
+def treas_apply(series, tv):
+    sids = list(TREAS_COLS) + ["T10Y2Y"]
+    prev_last = {sid: (series[sid][-1][0] if series.get(sid) else None) for sid in sids}
+    for sid in TREAS_COLS:
+        by = {d: v for d, v in (series.get(sid) or [])}
+        for day, vals in tv.items():
+            if sid in vals:
+                by[day] = round(vals[sid], 3)
+        if prev_last[sid] and by and max(by) < prev_last[sid]:
+            for d, v in (series.get(sid) or []):
+                if d >= prev_last[sid]:
+                    by[d] = v
+        if by:
+            series[sid] = [[d, by[d]] for d in sorted(by)]
+    m2 = dict(series.get("DGS2") or [])
+    m10 = dict(series.get("DGS10") or [])
+    by = {d: v for d, v in (series.get("T10Y2Y") or [])}
+    for d in set(m2) & set(m10):
+        by[d] = round(m10[d] - m2[d], 2)
+    if prev_last["T10Y2Y"] and by and max(by) < prev_last["T10Y2Y"]:
+        for d, v in (series.get("T10Y2Y") or []):
+            if d >= prev_last["T10Y2Y"]:
+                by[d] = v
+    if by:
+        series["T10Y2Y"] = [[d, by[d]] for d in sorted(by)]
+    added = sorted({d for sid in sids for d, _v in (series.get(sid) or [])
+                    if prev_last[sid] is None or d > prev_last[sid]})
+    return {"status": "ok", "latest": max(tv), "added": added}
+
+treas = {"status": "neîncercat"}
+try:
+    tv = treas_load()
+    treas = treas_apply(series, tv)
+    log("Treasury ok, ultima zi", treas.get("latest"), "adăugat", treas.get("added"))
+except Exception as e:
+    treas = {"status": "eșuat", "error": str(e)[:200]}
+    log("Treasury eșuat (ignorat, rămâne FRED):", e)
 
 # --- TLT (Yahoo Finance)
 tlt = ptlt if ptlt.get("closes") else None
