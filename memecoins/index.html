@@ -306,6 +306,24 @@ noscript{display:block;padding:20px;color:#FF8A8A}
 .ks-stick-lb{font-size:9px;line-height:11px;max-width:100%}
 }
 </style>
+<style>/* KS-ETF:css begin */
+.km-etf{margin:4px 0 14px}
+.km-etf[hidden]{display:none}
+.km-etf .ke-sec{padding:2px 0}
+.km-etf .ke-sec + .ke-sec{margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,192,253,.10)}
+.km-etf .ke-label{margin:10px 10px 4px;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#A78BFA}
+.km-etf .ke-sec:first-child .ke-label{margin-top:4px}
+.km-etf .ke-note{margin:4px 10px 8px;font-size:11.5px;line-height:16px;color:#9A9A9A}
+.km-etf .kmf-row{grid-template-columns:188px 1fr 128px}
+.km-etf .kmf-row:nth-child(odd){background:none}
+.km-etf .kmf-row.ke-odd{background:rgba(148,192,253,.035)}
+.km-etf .kmf-row.ke-total{background:rgba(167,139,250,.08);margin-bottom:2px}
+@media (max-width:640px){
+  .km-etf .kmf-row{grid-template-columns:142px 1fr 96px;gap:8px;padding:8px 6px}
+  .km-etf .kmf-pct{font-size:13.5px}
+  .km-etf .ke-note{margin:4px 6px 8px}
+}
+/* KS-ETF:css end */</style>
 </head>
 <body>
 <nav class="kd-menu" aria-label="Sections"><div class="kd-menu-in">
@@ -545,6 +563,94 @@ if(window.fetch&&EF&&EF.series)fetch('ks/data.json?t='+Date.now(),{cache:'no-sto
 </section>
 <section class="gc-section" id="ks-crypto">
 <div class="mb-chapter"><span class="mb-chapter-num">05</span><div style="min-width:0"><div class="mb-chapter-title">CRYPTO</div></div><span class="mb-chapter-line" aria-hidden="true"></span></div>
+<!-- KS-ETF:html begin -->
+<div class="k6-card km-flow km-etf" id="km-etf" aria-labelledby="ke-title" hidden>
+  <div class="k6-glow" aria-hidden="true"></div>
+  <header class="kmf-head">
+    <div class="kmf-left">
+      <div class="kmf-tile" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#E6E6E6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v10"/><path d="M8 7l4-4 4 4"/><path d="M12 21v-6"/><path d="M16 17l-4 4-4-4"/></svg>
+      </div>
+      <div>
+        <h3 class="kmf-title" id="ke-title">Intră sau ies banii din <span class="k6-grad">ETF-uri?</span></h3>
+        <p class="kmf-sub">Câți bani au intrat sau au ieșit din ETF-urile Bitcoin și Ethereum din SUA. Plus înseamnă au intrat, minus înseamnă au ieșit.</p>
+      </div>
+    </div>
+    <div class="kmf-seg" role="tablist" aria-label="Perioadă ETF">
+      <button type="button" data-p="1" role="tab">1Z</button>
+      <button type="button" data-p="7" role="tab">7Z</button>
+      <button type="button" data-p="30" role="tab">30Z</button>
+      <button type="button" data-p="90" role="tab">90Z</button>
+    </div>
+  </header>
+  <div class="kmf-rows" id="ke-rows" role="list"></div>
+  <p class="kmf-foot" id="ke-foot"></p>
+</div>
+<script>
+(function(){
+ var SECS=[{k:'btc',label:'Bitcoin ETF'},{k:'eth',label:'Ethereum ETF'}];
+ var period='7', etf=null;
+ var card=document.getElementById('km-etf'), rowsEl=document.getElementById('ke-rows'), footEl=document.getElementById('ke-foot');
+ if(!card||!rowsEl) return;
+ function ro(x,d){ return x.toFixed(d).replace('.',','); }
+ function fmt(v){ /* v în milioane USD */
+  if(v==null||v!==v) return '—';
+  var a=Math.abs(v), sign=v>0?'+':(v<0?'−':'');
+  if(Math.round(a*10)===0) return '$0';
+  if(a>=999.95) return sign+'$'+ro(a/1000,2)+' mld.';
+  if(a<1){ var k=Math.round(a*1000); if(k<1000) return sign+'$'+k+' mii'; }
+  return sign+'$'+ro(a,1)+' mil.';
+ }
+ function fdate(iso){
+  var p=String(iso||'').slice(0,10).split('-'), mo=['ianuarie','februarie','martie','aprilie','mai','iunie','iulie','august','septembrie','octombrie','noiembrie','decembrie'];
+  if(p.length!==3) return '';
+  return (+p[2])+' '+mo[+p[1]-1]+' '+p[0];
+ }
+ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
+ function row(name,ticker,v,maxAbs,total,odd){
+  var missing=v==null||v!==v, zero=!missing&&Math.round(Math.abs(v)*10)===0;
+  var cls=missing||zero?'flat':(v>0?'up':'down');
+  var bar=(missing||zero)?'':'<div class="kmf-bar '+(v>=0?'pos':'neg')+'" style="width:'+Math.max(2.2,Math.abs(v)/maxAbs*100)+'%"></div>';
+  return '<div class="kmf-row'+(total?' ke-total':(odd?' ke-odd':''))+'" role="listitem"><div class="kmf-name"><b>'+esc(name)+'</b><span class="kmf-tick">'+esc(ticker)+'</span></div><div class="kmf-track">'+bar+'<span class="kmf-zero"></span></div><div class="kmf-pct '+cls+'">'+fmt(v)+'</div></div>';
+ }
+ function render(){
+  if(!etf) return;
+  var secs=SECS.map(function(s){ return {s:s,d:etf[s.k]}; }).filter(function(x){ return x.d&&x.d.total; });
+  if(!secs.length) return;
+  var maxAbs=0.01;
+  secs.forEach(function(x){
+   maxAbs=Math.max(maxAbs,Math.abs(x.d.total[period]||0));
+   (x.d.funds||[]).forEach(function(f){ maxAbs=Math.max(maxAbs,Math.abs((f.p&&f.p[period])||0)); });
+  });
+  rowsEl.innerHTML=secs.map(function(x){
+   var d=x.d, h='<div class="ke-sec"><div class="ke-label">'+esc(x.s.label)+'</div>'+row(d.total_name||'Total',d.total_ticker||'',d.total[period],maxAbs,true,false);
+   (d.funds||[]).forEach(function(f,i){ h+=row(f.name,f.ticker,f.p?f.p[period]:null,maxAbs,false,i%2===0); });
+   return h+'<p class="ke-note">Cele mai mari 3 fonduri după active (AUM), aceleași la orice perioadă.</p></div>';
+  }).join('');
+  card.querySelectorAll('.kmf-seg button').forEach(function(btn){
+   var on=btn.getAttribute('data-p')===period;
+   btn.setAttribute('aria-pressed',on?'true':'false'); btn.setAttribute('aria-selected',on?'true':'false');
+  });
+  var asof=etf.asof||secs[0].d.latest_date;
+  footEl.textContent='Date până la '+fdate(asof)+' · Sursă: Farside Investors · NFA.';
+  card.setAttribute('data-period',period);
+  card.hidden=false;
+ }
+ function apply(d){ if(d&&(d.btc||d.eth)){ etf=d; render(); } }
+ function load(){
+  if(!window.fetch) return;
+  fetch('ks/data.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json();}).then(function(J){apply(J&&J.etf);}).catch(function(){});
+ }
+ card.querySelectorAll('.kmf-seg button').forEach(function(btn){
+  btn.addEventListener('click',function(){ period=btn.getAttribute('data-p'); render(); });
+ });
+ apply(window.KS_ETF);
+ load();
+ setInterval(function(){ if(document.visibilityState!=='hidden') load(); },300000);
+ window.KS_ETF_WIDGET={render:render,setPeriod:function(p){ if(['1','7','30','90'].indexOf(p)>=0){ period=p; render(); } },period:function(){return period;},fmt:fmt};
+})();
+</script>
+<!-- KS-ETF:html end -->
 <div class="km-cards" id="kr-cards"></div>
 <div class="kr-gauges"><div class="mb-glass kr-g" id="kr-fng"></div><div class="mb-glass kr-g" id="kr-alt"></div></div>
 <p class="gc-text" style="margin-top:14px;font-size:14px"><i>Material educativ, nu recomandare de investiții.</i> <span style="color:#9A9A9A;font-size:12px">· Sursă: FRED, Yahoo Finance, TradingView, CoinGecko, Binance, alternative.me</span></p>
