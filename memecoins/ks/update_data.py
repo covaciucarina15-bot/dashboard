@@ -26,9 +26,10 @@ Scrie memecoins/ks/data.json = {"fred": {fetched, series}, "tlt": {...}, "fc": {
   ETH: ETHA 4,18 mld., ETH (Grayscale Mini) 1,47 mld., ETHE 1,11 mld. (urmează FETH 0,99 mld.). Lista e în ETF_FUNDS; se schimbă doar manual.
   Nu se suprascrie niciodată cu o dată mai veche; eșec: se păstrează `etf` anterior, iar în status.failed intră ETF-BTC / ETF-ETH (detalii în status.etf).
 - Sectoare S&P 500 (`sectors`, widget „Ce sectoare cresc în S&P 500”): 11 ETF-uri sectoriale SPDR (XLK, XLV, XLF, XLY, XLP, XLC, XLI, XLE, XLU, XLB, XLRE)
-  ca proxy pentru sectoarele GICS. Sursă principală: TradingView scanner (america/scan, AMEX:XL*): change = 1Z, Perf.W = 7Z, Perf.1M = 30Z, Perf.3M = 90Z (în %);
-  data = data lumânării zilnice (coloana `time`, fus New York). Rezervă per simbol: Yahoo chart (închideri zilnice, aceeași metodă pe zile calendaristice ca la money_flow).
-  Nu se suprascrie un simbol cu o dată mai veche; la eșec se păstrează ultima valoare bună, iar în status.failed intră SEC-<TICKER> (detalii în status.sectors).
+  ca proxy pentru sectoarele GICS. Aceeași sursă și metodă ca money_flow: închideri zilnice Yahoo Finance, variație față de
+  închiderea de acum 1/7/30/90 de zile calendaristice (nu Perf.W / Perf.1M / Perf.3M). Overlay live pe pagină: close TradingView
+  față de prețul de referință stocat în `ref`, niciodată Perf.*. Nu se suprascrie un simbol cu o dată mai veche; la eșec se
+  păstrează ultima valoare bună, iar în status.failed intră SEC-<TICKER> (detalii în status.sectors).
 Dacă o sursă eșuează, se păstrează ultimele valori bune din data.json existent. Ieșire mereu cu cod 0."""
 import csv, io, json, os, sys, time, datetime as dt, urllib.request, urllib.parse, http.cookiejar
 
@@ -922,51 +923,15 @@ def etf_update(prev_etf):
 
 etf, etf_status = etf_update(prev.get("etf"))
 
-# --- Sectoare S&P 500 (Ce sectoare cresc în S&P 500): ETF-uri sectoriale SPDR; TradingView scanner, rezervă Yahoo
+# --- Sectoare S&P 500 (Ce sectoare cresc în S&P 500): ETF-uri sectoriale SPDR
+# Aceeași metodă ca money_flow: închideri zilnice Yahoo, variație față de închiderea de acum 1/7/30/90 zile calendaristice.
+# Overlay live pe pagină: close TradingView / prețul de referință stocat (ref) — niciodată Perf.*.
 SEC_LIST = [
     ("tech", "Tehnologie", "XLK"), ("health", "Sănătate", "XLV"), ("fin", "Financiar", "XLF"),
     ("disc", "Consum discreționar", "XLY"), ("staples", "Consum de bază", "XLP"), ("comm", "Comunicații", "XLC"),
     ("ind", "Industrie", "XLI"), ("energy", "Energie", "XLE"), ("util", "Utilități", "XLU"),
     ("mat", "Materiale", "XLB"), ("re", "Imobiliare", "XLRE"),
 ]
-SEC_COLS = ["close", "change", "Perf.W", "Perf.1M", "Perf.3M", "time"]
-
-def sec_ny_date(ts):
-    try:
-        from zoneinfo import ZoneInfo
-        return dt.datetime.fromtimestamp(ts, ZoneInfo("America/New_York")).date().isoformat()
-    except Exception:
-        return dt.datetime.fromtimestamp(ts - 5 * 3600, UTC).date().isoformat()
-
-def sec_tv_scan():
-    body = json.dumps({"symbols": {"tickers": ["AMEX:" + s[2] for s in SEC_LIST]}, "columns": SEC_COLS}).encode()
-    last = None
-    for k in range(3):
-        try:
-            req = urllib.request.Request("https://scanner.tradingview.com/america/scan", data=body, headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=25) as r:
-                j = json.loads(r.read().decode("utf-8", "replace"))
-            return {x["s"].split(":")[-1]: dict(zip(SEC_COLS, x["d"])) for x in (j.get("data") or [])}
-        except Exception as e:
-            last = e; log("  retry sectors TV", k + 1, e); time.sleep(2 + 2 * k)
-    raise RuntimeError(str(last))
-
-def sec_from_tv(row):
-    vals = [row.get(c) for c in SEC_COLS]
-    if any(v is None for v in vals): raise RuntimeError("câmpuri lipsă")
-    px, p1, p7, p30, p90, ts = vals
-    pct = {"1": float(p1), "7": float(p7), "30": float(p30), "90": float(p90)}
-    if any(abs(v) > 100 for v in pct.values()) or not px or px <= 0: raise RuntimeError("valori nerealiste")
-    return {"close": float(px), "pct": pct, "date": sec_ny_date(int(ts)), "src": "TradingView"}
-
-def sec_from_yahoo(sym, today_nl):
-    rows, latest_d, latest_px = mf_yahoo_rows(sym)
-    pct = {}
-    for n in MF_PERIODS:
-        hit = mf_on_or_before(rows, (today_nl - dt.timedelta(days=n)).isoformat())
-        if not hit or not hit[1]: raise RuntimeError("istoric insuficient")
-        pct[str(n)] = 100.0 * (latest_px / hit[1] - 1.0)
-    return {"close": float(latest_px), "pct": pct, "date": latest_d, "src": "Yahoo Finance"}
 
 def sectors_update(prev_sec):
     prev_sec = prev_sec if isinstance(prev_sec, dict) else {}
@@ -974,44 +939,56 @@ def sectors_update(prev_sec):
     items, st = {}, {}
     try:
         from zoneinfo import ZoneInfo
-        today_nl = now_utc.astimezone(ZoneInfo("Europe/Amsterdam")).date()
+        asof_d = now_utc.astimezone(ZoneInfo("Europe/Amsterdam")).date().isoformat()
     except Exception:
-        today_nl = now_utc.date()
-    try:
-        tv_rows = sec_tv_scan()
-    except Exception as e:
-        tv_rows = {}; log("sectors TV eșuat", e)
+        asof_d = now_utc.date().isoformat()
+    today = dt.date.fromisoformat(asof_d)
+
+    def pack(key, name, tick, rows, latest_d, latest_px):
+        # Identic cu money_flow_update.pack (aceleași zile calendaristice, aceleași închideri).
+        refs, pcts = {}, {}
+        for n in MF_PERIODS:
+            target = (today - dt.timedelta(days=n)).isoformat()
+            hit = mf_on_or_before(rows, target)
+            if hit and latest_px and hit[1]:
+                refs[str(n)] = {"d": hit[0], "px": hit[1]}
+                pcts[str(n)] = 100.0 * (latest_px / hit[1] - 1.0)
+            else:
+                refs[str(n)] = None
+                pcts[str(n)] = None
+        return {"id": key, "name": name, "ticker": tick, "sym": tick,
+                "tv": "AMEX:" + tick, "live": True, "latest": latest_px,
+                "latest_date": latest_d, "ref": refs, "pct": pcts}
+
     for key, name, tick in SEC_LIST:
-        new, err = None, None
         try:
-            new = sec_from_tv(tv_rows[tick]) if tick in tv_rows else None
-            if new is None: err = "TV: simbol lipsă"
+            rows, latest_d, latest_px = mf_yahoo_rows(tick)
+            new = pack(key, name, tick, rows, latest_d, latest_px)
         except Exception as e:
-            err = "TV: " + str(e)[:80]
-        if new is None:
-            try:
-                new = sec_from_yahoo(tick, today_nl)
-            except Exception as e:
-                err = (err or "") + "; Yahoo: " + str(e)[:80]
+            failed.append("SEC-" + tick)
+            st[tick] = {"status": "eșuat", "error": str(e)[:200]}
+            log("sectors eșuat", tick, e)
+            if prev_items.get(key):
+                items[key] = prev_items[key]
             time.sleep(0.15)
-        old = prev_items.get(key)
-        if new is None:
-            failed.append("SEC-" + tick); st[tick] = {"status": "eșuat", "error": err}
-            if old: items[key] = old
             continue
-        if old and old.get("date") and new["date"] < old["date"]:
-            st[tick] = {"status": "păstrat (dată mai veche)", "latest": old["date"], "seen": new["date"]}
-            items[key] = old; continue
-        items[key] = {"id": key, "name": name, "ticker": tick, "tv": "AMEX:" + tick, **new}
-        st[tick] = {"status": "ok", "src": new["src"], "latest": new["date"]}
-        log("sectors", tick, new["src"], new["date"], {k: round(v, 2) for k, v in new["pct"].items()})
+        old = prev_items.get(key)
+        old_d = (old or {}).get("latest_date") or (old or {}).get("date")
+        if old and old_d and new["latest_date"] < old_d:
+            st[tick] = {"status": "păstrat (dată mai veche)", "latest": old_d, "seen": new["latest_date"]}
+            items[key] = old
+        else:
+            items[key] = new
+            st[tick] = {"status": "ok", "src": "Yahoo Finance", "latest": new["latest_date"]}
+            log("sectors", tick, new["latest_date"], {k: (round(v, 3) if v is not None else None) for k, v in new["pct"].items()})
+        time.sleep(0.15)
+
     if not items:
         return prev_sec, st
-    out = {"fetched": now_utc.isoformat(timespec="seconds").replace("+00:00", "Z"),
-           "asof": max(i["date"] for i in items.values()),
-           "source": "ETF-urile sectoriale SPDR (XLK, XLV, XLF, XLY, XLP, XLC, XLI, XLE, XLU, XLB, XLRE); TradingView scanner, rezervă Yahoo Finance",
-           "items": items}
-    return out, st
+    return {"fetched": now_utc.isoformat(timespec="seconds").replace("+00:00", "Z"),
+            "asof": asof_d,
+            "source": "Yahoo Finance (daily closes, calendar days; same method as money_flow); SPDR sector ETFs",
+            "items": items}, st
 
 sectors, sectors_status = sectors_update(prev.get("sectors"))
 

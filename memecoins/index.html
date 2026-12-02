@@ -608,7 +608,7 @@ if(window.fetch&&EF&&EF.series)fetch('ks/data.json?t='+Date.now(),{cache:'no-sto
   {id:'mat',name:'Materiale',ticker:'XLB'},
   {id:'re',name:'Imobiliare',ticker:'XLRE'}
  ];
- var period='7', data=null, live={};
+ var period='7', data=null, livePx={};
  var card=document.getElementById('km-sec'), rowsEl=document.getElementById('ksec-rows'), footEl=document.getElementById('ksec-foot');
  if(!card||!rowsEl) return;
  function fmt(v){
@@ -622,15 +622,15 @@ if(window.fetch&&EF&&EF.series)fetch('ks/data.json?t='+Date.now(),{cache:'no-sto
   return (+p[2])+' '+mo[+p[1]-1]+' '+p[0];
  }
  function pctOf(s){
-  var L=live[s.id], it=data&&data.items&&data.items[s.id];
-  var src=L||(it&&it.pct); if(!src) return null;
-  var v=src[period];
-  return (v==null||v!==v)?null:+v;
+  var it=data&&data.items&&data.items[s.id];
+  if(!it) return null;
+  var live=it.live&&livePx[s.id]!=null, ref=it.ref&&it.ref[period], latest=live?livePx[s.id]:it.latest;
+  if(live&&ref&&ref.px) return 100*(latest/ref.px-1);
+  var p=it.pct&&it.pct[period];
+  return (p==null||p!==p)?null:+p;
  }
  function asof(){
-  var d=data&&data.asof||'';
-  Object.keys(live).forEach(function(k){ var x=live[k]&&live[k].date; if(x&&x>d) d=x; });
-  return d;
+  return data&&(data.asof||(data.fetched&&String(data.fetched).slice(0,10)))||'';
  }
  function render(){
   var rows=SECT.map(function(s){ return {name:s.name,ticker:s.ticker,v:pctOf(s)}; });
@@ -659,29 +659,32 @@ if(window.fetch&&EF&&EF.series)fetch('ks/data.json?t='+Date.now(),{cache:'no-sto
  }
  function apply(d){ if(d&&d.items){ data=d; render(); } }
  function onKs(){ return (location.hash||'').slice(1)==='kishastreet' && document.visibilityState!=='hidden'; }
- function num(x){ return (x==null||x!==x||typeof x!=='number')?null:x; }
- function tvOne(s){
-  var url='https://scanner.tradingview.com/symbol?symbol='+encodeURIComponent('AMEX:'+s.ticker)+'&fields=close,change,Perf.W,Perf.1M,Perf.3M,time';
+ function tvOne(sym){
+  var url='https://scanner.tradingview.com/symbol?symbol='+encodeURIComponent(sym)+'&fields=close';
   return fetch(url,{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json();}).then(function(j){
-   var a=num(j&&j.change), b=num(j&&j['Perf.W']), c=num(j&&j['Perf.1M']), d=num(j&&j['Perf.3M']);
-   if(a==null||b==null||c==null||d==null||Math.abs(a)>100||Math.abs(b)>100||Math.abs(c)>100||Math.abs(d)>100) throw 0;
-   var dd=''; if(num(j.time)){ try{ dd=new Date(j.time*1000).toLocaleDateString('en-CA',{timeZone:'America/New_York'}); }catch(e){} }
-   live[s.id]={'1':a,'7':b,'30':c,'90':d,date:dd};
+    if(!j||j.close==null) throw 0; return +j.close;
   });
  }
- function liveLoad(){
-  if(!window.fetch||!onKs()) return;
-  Promise.all(SECT.map(function(s){ return tvOne(s).then(function(){}, function(){}); })).then(render, render);
+ function live(){
+  if(!onKs()||!data||!data.items) return;
+  var jobs=[];
+  SECT.forEach(function(s){
+    var it=data.items[s.id];
+    if(!it||!it.live||!it.tv) return;
+    jobs.push(tvOne(it.tv).then(function(px){ livePx[s.id]=px; }, function(){}));
+  });
+  if(!jobs.length) return;
+  Promise.all(jobs).then(render, render);
  }
  card.querySelectorAll('.kmf-seg button').forEach(function(btn){
   btn.addEventListener('click',function(){ period=btn.getAttribute('data-p'); render(); });
  });
  apply(window.KS_SECTORS);
- if(window.fetch) fetch('ks/data.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json();}).then(function(J){apply(J&&J.sectors); liveLoad();}).catch(function(){});
- liveLoad();
- setInterval(liveLoad,60000);
- window.addEventListener('hashchange',function(){ if(onKs()) liveLoad(); });
- document.addEventListener('visibilitychange',function(){ if(onKs()) liveLoad(); });
+ if(window.fetch) fetch('ks/data.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json();}).then(function(J){apply(J&&J.sectors); live();}).catch(function(){});
+ live();
+ setInterval(live,60000);
+ window.addEventListener('hashchange',function(){ if(onKs()) live(); });
+ document.addEventListener('visibilitychange',function(){ if(onKs()) live(); });
  window.KS_SECTORS_WIDGET={render:render,setPeriod:function(p){ if(['1','7','30','90'].indexOf(p)>=0){ period=p; render(); } },period:function(){return period;},fmt:fmt};
 })();
 </script>
