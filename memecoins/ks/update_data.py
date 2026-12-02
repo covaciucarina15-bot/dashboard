@@ -25,6 +25,10 @@ Scrie memecoins/ks/data.json = {"fred": {fetched, series}, "tlt": {...}, "fc": {
   și de cryptonisation.pro (ETH) și ishares.com (ETHA). BTC: IBIT 44,11 mld., FBTC 10,09 mld., GBTC 7,20 mld. (urmează BTC Mini 3,58 mld.).
   ETH: ETHA 4,18 mld., ETH (Grayscale Mini) 1,47 mld., ETHE 1,11 mld. (urmează FETH 0,99 mld.). Lista e în ETF_FUNDS; se schimbă doar manual.
   Nu se suprascrie niciodată cu o dată mai veche; eșec: se păstrează `etf` anterior, iar în status.failed intră ETF-BTC / ETF-ETH (detalii în status.etf).
+- Sectoare S&P 500 (`sectors`, widget „Ce sectoare cresc în S&P 500”): 11 ETF-uri sectoriale SPDR (XLK, XLV, XLF, XLY, XLP, XLC, XLI, XLE, XLU, XLB, XLRE)
+  ca proxy pentru sectoarele GICS. Sursă principală: TradingView scanner (america/scan, AMEX:XL*): change = 1Z, Perf.W = 7Z, Perf.1M = 30Z, Perf.3M = 90Z (în %);
+  data = data lumânării zilnice (coloana `time`, fus New York). Rezervă per simbol: Yahoo chart (închideri zilnice, aceeași metodă pe zile calendaristice ca la money_flow).
+  Nu se suprascrie un simbol cu o dată mai veche; la eșec se păstrează ultima valoare bună, iar în status.failed intră SEC-<TICKER> (detalii în status.sectors).
 Dacă o sursă eșuează, se păstrează ultimele valori bune din data.json existent. Ieșire mereu cu cod 0."""
 import csv, io, json, os, sys, time, datetime as dt, urllib.request, urllib.parse, http.cookiejar
 
@@ -918,15 +922,108 @@ def etf_update(prev_etf):
 
 etf, etf_status = etf_update(prev.get("etf"))
 
+# --- Sectoare S&P 500 (Ce sectoare cresc în S&P 500): ETF-uri sectoriale SPDR; TradingView scanner, rezervă Yahoo
+SEC_LIST = [
+    ("tech", "Tehnologie", "XLK"), ("health", "Sănătate", "XLV"), ("fin", "Financiar", "XLF"),
+    ("disc", "Consum discreționar", "XLY"), ("staples", "Consum de bază", "XLP"), ("comm", "Comunicații", "XLC"),
+    ("ind", "Industrie", "XLI"), ("energy", "Energie", "XLE"), ("util", "Utilități", "XLU"),
+    ("mat", "Materiale", "XLB"), ("re", "Imobiliare", "XLRE"),
+]
+SEC_COLS = ["close", "change", "Perf.W", "Perf.1M", "Perf.3M", "time"]
+
+def sec_ny_date(ts):
+    try:
+        from zoneinfo import ZoneInfo
+        return dt.datetime.fromtimestamp(ts, ZoneInfo("America/New_York")).date().isoformat()
+    except Exception:
+        return dt.datetime.fromtimestamp(ts - 5 * 3600, UTC).date().isoformat()
+
+def sec_tv_scan():
+    body = json.dumps({"symbols": {"tickers": ["AMEX:" + s[2] for s in SEC_LIST]}, "columns": SEC_COLS}).encode()
+    last = None
+    for k in range(3):
+        try:
+            req = urllib.request.Request("https://scanner.tradingview.com/america/scan", data=body, headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=25) as r:
+                j = json.loads(r.read().decode("utf-8", "replace"))
+            return {x["s"].split(":")[-1]: dict(zip(SEC_COLS, x["d"])) for x in (j.get("data") or [])}
+        except Exception as e:
+            last = e; log("  retry sectors TV", k + 1, e); time.sleep(2 + 2 * k)
+    raise RuntimeError(str(last))
+
+def sec_from_tv(row):
+    vals = [row.get(c) for c in SEC_COLS]
+    if any(v is None for v in vals): raise RuntimeError("câmpuri lipsă")
+    px, p1, p7, p30, p90, ts = vals
+    pct = {"1": float(p1), "7": float(p7), "30": float(p30), "90": float(p90)}
+    if any(abs(v) > 100 for v in pct.values()) or not px or px <= 0: raise RuntimeError("valori nerealiste")
+    return {"close": float(px), "pct": pct, "date": sec_ny_date(int(ts)), "src": "TradingView"}
+
+def sec_from_yahoo(sym, today_nl):
+    rows, latest_d, latest_px = mf_yahoo_rows(sym)
+    pct = {}
+    for n in MF_PERIODS:
+        hit = mf_on_or_before(rows, (today_nl - dt.timedelta(days=n)).isoformat())
+        if not hit or not hit[1]: raise RuntimeError("istoric insuficient")
+        pct[str(n)] = 100.0 * (latest_px / hit[1] - 1.0)
+    return {"close": float(latest_px), "pct": pct, "date": latest_d, "src": "Yahoo Finance"}
+
+def sectors_update(prev_sec):
+    prev_sec = prev_sec if isinstance(prev_sec, dict) else {}
+    prev_items = prev_sec.get("items") or {}
+    items, st = {}, {}
+    try:
+        from zoneinfo import ZoneInfo
+        today_nl = now_utc.astimezone(ZoneInfo("Europe/Amsterdam")).date()
+    except Exception:
+        today_nl = now_utc.date()
+    try:
+        tv_rows = sec_tv_scan()
+    except Exception as e:
+        tv_rows = {}; log("sectors TV eșuat", e)
+    for key, name, tick in SEC_LIST:
+        new, err = None, None
+        try:
+            new = sec_from_tv(tv_rows[tick]) if tick in tv_rows else None
+            if new is None: err = "TV: simbol lipsă"
+        except Exception as e:
+            err = "TV: " + str(e)[:80]
+        if new is None:
+            try:
+                new = sec_from_yahoo(tick, today_nl)
+            except Exception as e:
+                err = (err or "") + "; Yahoo: " + str(e)[:80]
+            time.sleep(0.15)
+        old = prev_items.get(key)
+        if new is None:
+            failed.append("SEC-" + tick); st[tick] = {"status": "eșuat", "error": err}
+            if old: items[key] = old
+            continue
+        if old and old.get("date") and new["date"] < old["date"]:
+            st[tick] = {"status": "păstrat (dată mai veche)", "latest": old["date"], "seen": new["date"]}
+            items[key] = old; continue
+        items[key] = {"id": key, "name": name, "ticker": tick, "tv": "AMEX:" + tick, **new}
+        st[tick] = {"status": "ok", "src": new["src"], "latest": new["date"]}
+        log("sectors", tick, new["src"], new["date"], {k: round(v, 2) for k, v in new["pct"].items()})
+    if not items:
+        return prev_sec, st
+    out = {"fetched": now_utc.isoformat(timespec="seconds").replace("+00:00", "Z"),
+           "asof": max(i["date"] for i in items.values()),
+           "source": "ETF-urile sectoriale SPDR (XLK, XLV, XLF, XLY, XLP, XLC, XLI, XLE, XLU, XLB, XLRE); TradingView scanner, rezervă Yahoo Finance",
+           "items": items}
+    return out, st
+
+sectors, sectors_status = sectors_update(prev.get("sectors"))
+
 if not series and not tlt:
     log("nimic descărcat și nimic salvat: nu scriu data.json"); sys.exit(0)
 
 def strip(o):  # câmpurile de timp nu intră în comparație (commit doar dacă datele s-au schimbat)
-    return {"fc": o.get("fc"), "fred": {"series": (o.get("fred") or {}).get("series")}, "tlt": {k: v for k, v in (o.get("tlt") or {}).items() if k != "fetched"}, "mk": {k: v for k, v in (o.get("mk") or {}).items() if k != "fetched"}, "fx": {k: v for k, v in (o.get("fx") or {}).items() if k != "fetched"}, "cr": {k: v for k, v in (o.get("cr") or {}).items() if k != "fetched"}, "money_flow": {k: v for k, v in (o.get("money_flow") or {}).items() if k != "fetched"}, "etf": {k: v for k, v in (o.get("etf") or {}).items() if k != "fetched"}}
-new = {"fred": {"fetched": now_utc.strftime("%Y-%m-%d %H:%M"), "series": series}, "tlt": tlt or {}, "fc": fc, "mk": mk, "fx": fx, "cr": cr, "money_flow": mf, "etf": etf, "updated": now_utc.isoformat(timespec="seconds").replace("+00:00", "Z")}
+    return {"fc": o.get("fc"), "fred": {"series": (o.get("fred") or {}).get("series")}, "tlt": {k: v for k, v in (o.get("tlt") or {}).items() if k != "fetched"}, "mk": {k: v for k, v in (o.get("mk") or {}).items() if k != "fetched"}, "fx": {k: v for k, v in (o.get("fx") or {}).items() if k != "fetched"}, "cr": {k: v for k, v in (o.get("cr") or {}).items() if k != "fetched"}, "money_flow": {k: v for k, v in (o.get("money_flow") or {}).items() if k != "fetched"}, "etf": {k: v for k, v in (o.get("etf") or {}).items() if k != "fetched"}, "sectors": {k: v for k, v in (o.get("sectors") or {}).items() if k != "fetched"}}
+new = {"fred": {"fetched": now_utc.strftime("%Y-%m-%d %H:%M"), "series": series}, "tlt": tlt or {}, "fc": fc, "mk": mk, "fx": fx, "cr": cr, "money_flow": mf, "etf": etf, "sectors": sectors, "updated": now_utc.isoformat(timespec="seconds").replace("+00:00", "Z")}
 if prev and strip(prev) == strip(new):
     log("date neschimbate: nu rescriu data.json"); sys.exit(0)
-new["status"] = {"failed": failed, "treasury": treas, "etf": etf_status}
+new["status"] = {"failed": failed, "treasury": treas, "etf": etf_status, "sectors": sectors_status}
 with open(OUT, "w", encoding="utf-8") as f: json.dump(new, f, separators=(",", ":"), ensure_ascii=False)
 log("scris", OUT, "eșuate:", failed or "niciuna")
 sys.exit(0)
