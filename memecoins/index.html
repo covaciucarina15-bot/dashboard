@@ -324,6 +324,17 @@ noscript{display:block;padding:20px;color:#FF8A8A}
   .km-etf .ke-note{margin:4px 6px 8px}
 }
 /* KS-ETF:css end */</style>
+<style>/* KS-SEC:css begin */
+.km-sec{margin:4px 0 14px}
+.km-sec[hidden]{display:none}
+.km-sec .kmf-row{grid-template-columns:214px 1fr 92px}
+.km-sec .kmf-name b{white-space:normal;overflow:visible;text-overflow:clip}
+@media (max-width:640px){
+  .km-sec .kmf-row{grid-template-columns:132px 1fr 66px;gap:8px;padding:8px 6px}
+  .km-sec .kmf-name b{font-size:14.5px;line-height:18px}
+  .km-sec .kmf-pct{font-size:13.5px}
+}
+/* KS-SEC:css end */</style>
 </head>
 <body>
 <nav class="kd-menu" aria-label="Sections"><div class="kd-menu-in">
@@ -559,6 +570,122 @@ if(window.fetch&&EF&&EF.series)fetch('ks/data.json?t='+Date.now(),{cache:'no-sto
 </section>
 <section class="gc-section" id="ks-stocks">
 <div class="mb-chapter"><span class="mb-chapter-num">04</span><div style="min-width:0"><div class="mb-chapter-title">ACȚIUNI</div></div><span class="mb-chapter-line" aria-hidden="true"></span></div>
+<!-- KS-SEC:html begin -->
+<div class="k6-card km-flow km-sec" id="km-sec" aria-labelledby="ksec-title" hidden>
+  <div class="k6-glow" aria-hidden="true"></div>
+  <header class="kmf-head">
+    <div class="kmf-left">
+      <div class="kmf-tile" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#E6E6E6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>
+      </div>
+      <div>
+        <h3 class="kmf-title" id="ksec-title">Ce sectoare cresc în <span class="k6-grad">S&amp;P 500</span></h3>
+        <p class="kmf-sub">Variația celor 11 sectoare ale S&amp;P 500, măsurată prin ETF-urile sectoriale SPDR. Sus sunt sectoarele care au crescut cel mai mult.</p>
+      </div>
+    </div>
+    <div class="kmf-seg" role="tablist" aria-label="Perioadă sectoare">
+      <button type="button" data-p="1" role="tab">1Z</button>
+      <button type="button" data-p="7" role="tab">7Z</button>
+      <button type="button" data-p="30" role="tab">30Z</button>
+      <button type="button" data-p="90" role="tab">90Z</button>
+    </div>
+  </header>
+  <div class="kmf-rows" id="ksec-rows" role="list"></div>
+  <p class="kmf-foot" id="ksec-foot"></p>
+</div>
+<script>
+(function(){
+ var SECT=[
+  {id:'tech',name:'Tehnologie',ticker:'XLK'},
+  {id:'health',name:'Sănătate',ticker:'XLV'},
+  {id:'fin',name:'Financiar',ticker:'XLF'},
+  {id:'disc',name:'Consum discreționar',ticker:'XLY'},
+  {id:'staples',name:'Consum de bază',ticker:'XLP'},
+  {id:'comm',name:'Comunicații',ticker:'XLC'},
+  {id:'ind',name:'Industrie',ticker:'XLI'},
+  {id:'energy',name:'Energie',ticker:'XLE'},
+  {id:'util',name:'Utilități',ticker:'XLU'},
+  {id:'mat',name:'Materiale',ticker:'XLB'},
+  {id:'re',name:'Imobiliare',ticker:'XLRE'}
+ ];
+ var period='7', data=null, live={};
+ var card=document.getElementById('km-sec'), rowsEl=document.getElementById('ksec-rows'), footEl=document.getElementById('ksec-foot');
+ if(!card||!rowsEl) return;
+ function fmt(v){
+  if(v==null||v!==v) return '—';
+  var sign=v>0?'+':(v<0?'−':'');
+  return sign+Math.abs(v).toLocaleString('ro-RO',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
+ }
+ function fdNL(iso){
+  var p=String(iso||'').slice(0,10).split('-'), mo=['ianuarie','februarie','martie','aprilie','mai','iunie','iulie','august','septembrie','octombrie','noiembrie','decembrie'];
+  if(p.length!==3) return '';
+  return (+p[2])+' '+mo[+p[1]-1]+' '+p[0];
+ }
+ function pctOf(s){
+  var L=live[s.id], it=data&&data.items&&data.items[s.id];
+  var src=L||(it&&it.pct); if(!src) return null;
+  var v=src[period];
+  return (v==null||v!==v)?null:+v;
+ }
+ function asof(){
+  var d=data&&data.asof||'';
+  Object.keys(live).forEach(function(k){ var x=live[k]&&live[k].date; if(x&&x>d) d=x; });
+  return d;
+ }
+ function render(){
+  var rows=SECT.map(function(s){ return {name:s.name,ticker:s.ticker,v:pctOf(s)}; });
+  if(rows.every(function(r){ return r.v==null; })) return;
+  rows.sort(function(a,b){
+   if(a.v==null&&b.v==null) return 0;
+   if(a.v==null) return 1;
+   if(b.v==null) return -1;
+   return b.v-a.v;
+  });
+  var maxAbs=0.01;
+  rows.forEach(function(r){ if(r.v!=null) maxAbs=Math.max(maxAbs,Math.abs(r.v)); });
+  rowsEl.innerHTML=rows.map(function(r){
+   var missing=r.v==null, cls=missing||r.v===0?'flat':(r.v>0?'up':'down');
+   var bar=missing?'':'<div class="kmf-bar '+(r.v>=0?'pos':'neg')+'" style="width:'+(Math.abs(r.v)/maxAbs)*100+'%"></div>';
+   return '<div class="kmf-row" role="listitem"><div class="kmf-name"><b>'+r.name+'</b><span class="kmf-tick">'+r.ticker+'</span></div><div class="kmf-track">'+bar+'<span class="kmf-zero"></span></div><div class="kmf-pct '+cls+'">'+fmt(r.v)+'</div></div>';
+  }).join('');
+  card.querySelectorAll('.kmf-seg button').forEach(function(btn){
+   var on=btn.getAttribute('data-p')===period;
+   btn.setAttribute('aria-pressed',on?'true':'false'); btn.setAttribute('aria-selected',on?'true':'false');
+  });
+  var d=fdNL(asof());
+  footEl.textContent=(d?'Date până la '+d+' · ':'')+'Sursă: ETF-urile sectoriale SPDR · NFA.';
+  card.setAttribute('data-period',period);
+  card.hidden=false;
+ }
+ function apply(d){ if(d&&d.items){ data=d; render(); } }
+ function onKs(){ return (location.hash||'').slice(1)==='kishastreet' && document.visibilityState!=='hidden'; }
+ function num(x){ return (x==null||x!==x||typeof x!=='number')?null:x; }
+ function tvOne(s){
+  var url='https://scanner.tradingview.com/symbol?symbol='+encodeURIComponent('AMEX:'+s.ticker)+'&fields=close,change,Perf.W,Perf.1M,Perf.3M,time';
+  return fetch(url,{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json();}).then(function(j){
+   var a=num(j&&j.change), b=num(j&&j['Perf.W']), c=num(j&&j['Perf.1M']), d=num(j&&j['Perf.3M']);
+   if(a==null||b==null||c==null||d==null||Math.abs(a)>100||Math.abs(b)>100||Math.abs(c)>100||Math.abs(d)>100) throw 0;
+   var dd=''; if(num(j.time)){ try{ dd=new Date(j.time*1000).toLocaleDateString('en-CA',{timeZone:'America/New_York'}); }catch(e){} }
+   live[s.id]={'1':a,'7':b,'30':c,'90':d,date:dd};
+  });
+ }
+ function liveLoad(){
+  if(!window.fetch||!onKs()) return;
+  Promise.all(SECT.map(function(s){ return tvOne(s).then(function(){}, function(){}); })).then(render, render);
+ }
+ card.querySelectorAll('.kmf-seg button').forEach(function(btn){
+  btn.addEventListener('click',function(){ period=btn.getAttribute('data-p'); render(); });
+ });
+ apply(window.KS_SECTORS);
+ if(window.fetch) fetch('ks/data.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json();}).then(function(J){apply(J&&J.sectors); liveLoad();}).catch(function(){});
+ liveLoad();
+ setInterval(liveLoad,60000);
+ window.addEventListener('hashchange',function(){ if(onKs()) liveLoad(); });
+ document.addEventListener('visibilitychange',function(){ if(onKs()) liveLoad(); });
+ window.KS_SECTORS_WIDGET={render:render,setPeriod:function(p){ if(['1','7','30','90'].indexOf(p)>=0){ period=p; render(); } },period:function(){return period;},fmt:fmt};
+})();
+</script>
+<!-- KS-SEC:html end -->
 <div class="km-cards" id="ka-cards"></div>
 </section>
 <section class="gc-section" id="ks-crypto">
