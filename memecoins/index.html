@@ -689,6 +689,29 @@ html.jn-on,html.jn-on body{height:auto;overflow:auto}
 #view-jurnal .jn-btn{font-size:calc(var(--jn-fs) * .95);padding:11px 20px}
 #view-jurnal .jn-btn2{font-size:calc(var(--jn-fs) * .9);padding:10px 16px}
 }
+
+/* notes images + lightbox (en33) */
+#view-jurnal .jn-noteswrap{display:flex;flex-direction:column;min-height:0;flex:1 1 auto}
+#view-jurnal .jn-imgs{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;min-width:0}
+#view-jurnal .jn-imgs:empty{display:none;margin:0}
+#view-jurnal .jn-thumb{all:unset;box-sizing:border-box;position:relative;width:132px;height:88px;border-radius:12px;border:1px solid rgba(148,192,253,.18);background:rgba(1,5,15,.4);overflow:hidden;cursor:pointer;display:block}
+#view-jurnal .jn-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+#view-jurnal .jn-thumb:hover{border-color:rgba(167,139,250,.45)}
+#view-jurnal .jn-ix{all:unset;box-sizing:border-box;cursor:pointer;position:absolute;top:5px;right:5px;width:22px;height:22px;border-radius:7px;display:flex;align-items:center;justify-content:center;background:rgba(1,5,15,.7);border:1px solid rgba(148,192,253,.25);color:#9A9A9A;font-size:13px;font-weight:800;z-index:1}
+#view-jurnal .jn-ix:hover{color:#DE6464;border-color:rgba(222,100,100,.45)}
+#view-jurnal .jn-lb{position:fixed;inset:0;z-index:220;background:rgba(1,5,15,.86);display:flex;align-items:center;justify-content:center;padding:28px 24px}
+#view-jurnal .jn-lb[hidden]{display:none!important}
+#view-jurnal .jn-lb img{max-width:min(92vw,1600px);max-height:90vh;border-radius:14px;border:1px solid rgba(148,192,253,.28);box-shadow:0 18px 50px rgba(0,0,0,.55);background:#081020}
+#view-jurnal .jn-lb-x{all:unset;box-sizing:border-box;cursor:pointer;position:absolute;top:16px;right:18px;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:1px solid rgba(148,192,253,.28);background:rgba(1,5,15,.7);color:#E6E6E6;font-size:22px;font-weight:700}
+#view-jurnal .jn-lb-x:hover{border-color:rgba(167,139,250,.45)}
+@media (min-width:761px){
+#view-jurnal .jn-noteswrap{flex:1 1 auto;min-height:0;overflow:auto}
+#view-jurnal .jn-noteswrap .jn-ed.tall{flex:1 1 auto;min-height:80px}
+#view-jurnal .jn-imgs{flex:0 0 auto}
+}
+@media (max-width:760px){
+#view-jurnal .jn-thumb{width:120px;height:80px}
+}
 </style>
 </head>
 <body>
@@ -1676,12 +1699,13 @@ window.KS_IC=function(id){return "";};
 <aside class="jn-cal" id="jn-cal"></aside>
 </div>
 <div class="jn-mid">
-<div class="jn-block"><p class="jn-lbl">Notițele mele <span class="jn-hint">text liber</span></p><textarea class="jn-ed tall" id="jn-notes" rows="5" readonly></textarea></div>
+<div class="jn-block jn-notesblock"><p class="jn-lbl">Notițele mele <span class="jn-hint" id="jn-notes-hint">text liber</span></p><div class="jn-noteswrap"><textarea class="jn-ed tall" id="jn-notes" rows="5" readonly></textarea><div class="jn-imgs" id="jn-imgs"></div></div></div>
 <div class="jn-block"><p class="jn-lbl">Narative</p><div class="jn-chips" id="jn-chips"></div>
 <div class="jn-watchbox"><p class="jn-lbl">Ce urmăresc</p><div class="jn-watch" id="jn-watch"></div></div></div>
 </div>
 <div class="jn-save" id="jn-save"><div class="jn-st" id="jn-st"></div><div class="jn-acts" id="jn-acts"></div></div>
 </div>
+<div class="jn-lb" id="jn-lb" hidden><button type="button" class="jn-lb-x" id="jn-lb-x" aria-label="Închide">×</button><img id="jn-lb-img" alt=""></div>
 </section>
 </div>
 </div>
@@ -1788,15 +1812,29 @@ window.addEventListener("hashchange",function(){show();window.scrollTo(0,0);});s
  function norm(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
  function b64e(s){var b=new TextEncoder().encode(s),o='';for(var i=0;i<b.length;i+=0x8000)o+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(o);}
  function b64d(s){var bin=atob(String(s||'').replace(/\s/g,'')),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new TextDecoder().decode(u);}
- function blank(d){return {date:d,pe_scurt:'',notite:'',narative:[],urmaresc:[],saved:'',v:0};}
+ function blank(d){return {date:d,pe_scurt:'',notite:'',narative:[],urmaresc:[],images:[],img_n:0,saved:'',v:0};}
+ function cleanIm(im){
+  if(!im) return null;
+  if(im.pending) return im;
+  var src=String(im.src||'');
+  if(!/^img\/\d{4}-\d{2}-\d{2}-\d+\.(webp|png|jpg|jpeg)$/.test(src)) return null;
+  return {src:src,w:+im.w||0,h:+im.h||0,n:+im.n||0};
+ }
  function clean(x,d){
   x=x||{}; var o=blank(d||x.date);
   o.pe_scurt=String(x.pe_scurt||''); o.notite=String(x.notite||'');
   o.narative=(Array.isArray(x.narative)?x.narative:[]).map(function(s){return String(s).trim();}).filter(Boolean);
   o.urmaresc=(Array.isArray(x.urmaresc)?x.urmaresc:[]).map(function(w){return {t:String((w&&w.t)||'').trim(),n:String((w&&w.n)||'').trim()};}).filter(function(w){return w.t||w.n;});
+  o.images=(Array.isArray(x.images)?x.images:[]).map(cleanIm).filter(Boolean);
+  o.img_n=Math.max(+x.img_n||0, o.images.reduce(function(m,im){return Math.max(m,+im.n||0);},0));
   o.saved=String(x.saved||''); o.v=+x.v||0; return o;
  }
- function isEmpty(x){return !x||(!String(x.pe_scurt||'').trim()&&!String(x.notite||'').trim()&&!(x.narative||[]).length&&!(x.urmaresc||[]).length);}
+ function wireDay(x){
+  var o=clean(x,x&&x.date), imgs=[];
+  (o.images||[]).forEach(function(im){ if(im&&im.src&&!im.pending) imgs.push({src:im.src,w:im.w,h:im.h,n:im.n}); });
+  o.images=imgs; return o;
+ }
+ function isEmpty(x){return !x||(!String(x.pe_scurt||'').trim()&&!String(x.notite||'').trim()&&!(x.narative||[]).length&&!(x.urmaresc||[]).length&&!(x.images||[]).length);}
  function summary(x){return String(x.pe_scurt||x.notite||'').replace(/\s+/g,' ').trim().slice(0,160);}
 
  /* ---------- state ---------- */
@@ -1834,8 +1872,82 @@ window.addEventListener("hashchange",function(){show();window.scrollTo(0,0);});s
   function once(){ return apiGet(name).then(function(cur){ var obj=build(cur.data); return apiPut(name,obj,cur.sha,msg).then(function(sha){return {obj:obj,sha:sha};}); }); }
   return once().catch(function(e){ if(e&&(e.status===409||e.status===422)) return once(); throw e; });
  }
-
- /* ---------- merge with locally saved copies (Pages lags after a commit) ---------- */
+ function b64bytes(buf){ var u=buf instanceof Uint8Array?buf:new Uint8Array(buf),o='',i=0; for(;i<u.length;i+=0x8000)o+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(o); }
+ function apiMeta(name){
+  return fetch(API+'/contents/'+DIR+'/'+name+'?ref='+BRANCH+'&t='+Date.now(),{headers:hdr(),cache:'no-store'}).then(function(r){
+   if(r.status===404) return {sha:null};
+   if(!r.ok) throw {status:r.status};
+   return r.json().then(function(j){return {sha:j.sha};});
+  });
+ }
+ function apiPutBin(name,bytes,sha,msg){
+  var body={message:msg,content:b64bytes(bytes),branch:BRANCH}; if(sha) body.sha=sha;
+  return fetch(API+'/contents/'+DIR+'/'+name,{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},hdr()),body:JSON.stringify(body)}).then(function(r){
+   if(!r.ok) throw {status:r.status};
+   return r.json().then(function(j){return j&&j.content&&j.content.sha;});
+  });
+ }
+ /* Never overwrite an existing image file: if the name is taken, bump N. No DELETE. */
+ function putNewImg(data,bytes,ext,msg){
+  function tryN(){
+   data.img_n=Math.max(+data.img_n||0,0)+1;
+   var name='img/'+data.date+'-'+data.img_n+'.'+(ext||'webp');
+   return apiMeta(name).then(function(cur){
+    if(cur.sha) return tryN();
+    return apiPutBin(name,bytes,null,msg).then(function(sha){ return {src:name,n:data.img_n,sha:sha}; });
+   });
+  }
+  return tryN();
+ }
+ var imgCache={};
+ function imgUrl(im){ if(!im) return ''; if(im.url) return im.url; if(im.src&&imgCache[im.src]) return imgCache[im.src]; return im.src?(PUB+im.src+'?t='+Date.now()):''; }
+ function blobToBytes(blob){ return blob.arrayBuffer().then(function(ab){return new Uint8Array(ab);}); }
+ function shrinkFile(file){
+  return new Promise(function(resolve,reject){
+   var url=URL.createObjectURL(file), img=new Image();
+   img.onload=function(){
+    var w=img.naturalWidth||img.width, h=img.naturalHeight||img.height;
+    if(w>1600){ h=Math.round(h*1600/w); w=1600; }
+    var c=document.createElement('canvas'); c.width=w; c.height=h;
+    var g=c.getContext('2d'); g.drawImage(img,0,0,w,h); URL.revokeObjectURL(url);
+    function asPng(){ c.toBlob(function(b){ if(!b) return reject(new Error('png')); resolve({blob:b,w:w,h:h,ext:'png',type:'image/png'}); },'image/png'); }
+    try{ c.toBlob(function(b){ if(b&&b.size&&b.type==='image/webp') resolve({blob:b,w:w,h:h,ext:'webp',type:'image/webp'}); else asPng(); },'image/webp',0.82); }
+    catch(err){ asPng(); }
+   };
+   img.onerror=function(){ URL.revokeObjectURL(url); reject(new Error('img')); };
+   img.src=url;
+  });
+ }
+ function ingestFile(file){
+  if(!editing||!draft||!file||file.type&&file.type.indexOf('image/')!==0) return Promise.resolve();
+  return shrinkFile(file).then(function(r){
+   if(!draft.images) draft.images=[];
+   draft.images.push({pending:true,blob:r.blob,url:URL.createObjectURL(r.blob),w:r.w,h:r.h,ext:r.ext,type:r.type});
+   touch(); renderImgs(draft);
+  }).catch(function(){ err='Nu am putut citi imaginea lipită.'; renderSave(); });
+ }
+ function onNotesPaste(e){
+  if(!editing||!draft) return;
+  var cd=e.clipboardData, items=cd&&cd.items, files=[];
+  if(items){ for(var i=0;i<items.length;i++){ if(items[i].type&&items[i].type.indexOf('image/')===0){ var f=items[i].getAsFile(); if(f) files.push(f); } } }
+  if(!files.length&&cd&&cd.files){ for(var j=0;j<cd.files.length;j++){ if((cd.files[j].type||'').indexOf('image/')===0) files.push(cd.files[j]); } }
+  if(!files.length) return;
+  e.preventDefault();
+  var txt=cd&&cd.getData&&cd.getData('text/plain');
+  if(txt){ var n=$('jn-notes'); draft.notite=(draft.notite||'')+((draft.notite&&!/\n$/.test(draft.notite))?'\n':'')+txt; if(n) n.value=draft.notite; }
+  files.reduce(function(p,f){return p.then(function(){return ingestFile(f);});},Promise.resolve());
+ }
+ function closeLb(){ var lb=$('jn-lb'), im=$('jn-lb-img'); if(lb) lb.hidden=true; if(im) im.removeAttribute('src'); }
+ function openLb(src,alt){ var lb=$('jn-lb'), im=$('jn-lb-img'); if(!lb||!im||!src) return; im.src=src; im.alt=alt||'Captură'; lb.hidden=false; }
+ function renderImgs(x){
+  var box=$('jn-imgs'); if(!box) return;
+  var list=(x&&x.images)||[];
+  box.innerHTML=list.map(function(im,i){
+   var src=imgUrl(im);
+   return '<button type="button" class="jn-thumb" data-im="'+i+'" aria-label="Deschide imaginea">'+(src?'<img src="'+esc(src)+'" alt="">':'')+(editing?'<span class="jn-ix" data-rmim="'+i+'" title="Scoate" aria-label="Scoate">×</span>':'')+'</button>';
+  }).join('');
+ }
+/* ---------- merge with locally saved copies (Pages lags after a commit) ---------- */
  function pickDay(d,remote){
   var r=remote?clean(remote,d):null, l=local.days[d]?clean(local.days[d],d):null;
   if(l&&(!r||l.v>r.v)) return l;
@@ -1864,7 +1976,7 @@ window.addEventListener("hashchange",function(){show();window.scrollTo(0,0);});s
   var drafts=lsGet(LD,{}), base=days[sel]||blank(sel);
   draft=clean(drafts[sel]||base,sel); dirty=!!drafts[sel]; editing=true; err=''; render();
  }
- function keepDraft(){ var dr=lsGet(LD,{}); dr[sel]=draft; lsSet(LD,dr); }
+ function keepDraft(){ var dr=lsGet(LD,{}); dr[sel]=wireDay(draft); lsSet(LD,dr); }
  function dropDraft(d){ var dr=lsGet(LD,{}); delete dr[d]; lsSet(LD,dr); }
  function touch(){ dirty=true; keepDraft(); renderSave(); renderRecent(); }
  function cancelEdit(){ dropDraft(sel); draft=null; dirty=false; editing=false; err=''; if(token()&&isEmpty(days[sel])&&!days[sel].saved){ startEdit(); return; } render(); }
@@ -1872,9 +1984,15 @@ window.addEventListener("hashchange",function(){show();window.scrollTo(0,0);});s
 
  function save(){
   if(!token()||!editing||busy) return;
-  var d=sel, data=clean(draft,d); data.saved=todayNL();
+  var d=sel, data=wireDay(draft); data.saved=todayNL();
+  var pending=(draft.images||[]).filter(function(im){return im.pending&&im.blob;});
+  data.img_n=Math.max(+data.img_n||0, +((days[d]&&days[d].img_n)||0), +((draft&&draft.img_n)||0));
   busy=true; err=''; renderSave();
-  putFile(d+'.json',function(remote){ var rv=remote?(+remote.v||0):0, lv=days[d]?(+days[d].v||0):0; data.v=Math.max(rv,lv)+1; return data; },'Jurnal: '+d)
+  pending.reduce(function(p,im){
+   return p.then(function(){ return blobToBytes(im.blob).then(function(bytes){ return putNewImg(data,bytes,im.ext||'webp','Jurnal: imagine '+d); }); })
+    .then(function(ref){ data.images.push({src:ref.src,w:im.w,h:im.h,n:ref.n}); if(im.url) imgCache[ref.src]=im.url; im.pending=false; im.src=ref.src; im.n=ref.n; im.blob=null; });
+  },Promise.resolve()).then(function(){
+  putFile(d+'.json',function(remote){ var rv=remote?(+remote.v||0):0, lv=days[d]?(+days[d].v||0):0; data.v=Math.max(rv,lv)+1; if(remote&&+remote.img_n>data.img_n) data.img_n=+remote.img_n; return wireDay(data); },'Jurnal: '+d)
   .then(function(res){
    shas[d]=res.sha; days[d]=res.obj; local.days[d]=res.obj;
    var entry={d:d,s:summary(res.obj),n:res.obj.narative.slice(0,8),v:res.obj.v}; if(isEmpty(res.obj)) entry.x=1;
@@ -1893,6 +2011,7 @@ window.addEventListener("hashchange",function(){show();window.scrollTo(0,0);});s
    function(e){ busy=false; var s=e&&e.status;
     err= s===401?'Cheia nu mai este validă. Conectează-te din nou.' : (s===403||s===404)?'Cheia nu are drept de scriere (Contents: Read and write) pe dashboard.' : s?('GitHub a răspuns '+s+'. Încearcă din nou.') : 'Fără conexiune la GitHub. Încearcă din nou.';
     render(); });
+  });
  }
 
  /* ---------- navigation ---------- */
@@ -1989,10 +2108,11 @@ window.addEventListener("hashchange",function(){show();window.scrollTo(0,0);});s
   var s=$('jn-short'), n=$('jn-notes');
   [s,n].forEach(function(t){ t.readOnly=!editing; });
   s.placeholder=editing?'Scrie pe scurt ce s-a întâmplat azi pe piață…':'Nicio notiță pentru această zi.';
-  n.placeholder=editing?'Gânduri, idei, ce ai urmărit…':'Nicio notiță.';
+  n.placeholder=editing?'Gânduri, idei, ce ai urmărit…  Poți lipi o captură cu Ctrl+V.':'Nicio notiță.';
+  var hint=$('jn-notes-hint'); if(hint) hint.textContent=editing?'text liber · Ctrl+V pentru capturi':'text liber';
   if(document.activeElement!==s) s.value=x.pe_scurt; if(document.activeElement!==n) n.value=x.notite;
   autosize(s); autosize(n);
-  renderChips(x); renderWatch(x); renderSave();
+  renderChips(x); renderWatch(x); renderImgs(x); renderSave();
  }
 
  /* ---------- search ---------- */
@@ -2046,6 +2166,11 @@ window.addEventListener("hashchange",function(){show();window.scrollTo(0,0);});s
   if(t.closest('#jn-popx')){ $('jn-pop').hidden=true; return; }
   if(t.closest('#jn-login')){ login(); return; }
   if(t.closest('#jn-logout')){ logout(); return; }
+  if(t.closest('#jn-lb-x')||(t.id==='jn-lb'&&!t.closest('img'))){ closeLb(); return; }
+  var th=t.closest('.jn-thumb');
+  if(th&&t.closest('[data-rmim]')){ if(!editing||!draft) return; var ri=+t.closest('[data-rmim]').getAttribute('data-rmim'); var im=draft.images&&draft.images[ri]; if(im&&im.url&&im.pending) try{URL.revokeObjectURL(im.url);}catch(_){}
+    draft.images.splice(ri,1); touch(); renderImgs(draft); return; }
+  if(th){ var list=(cur().images||[]), im2=list[+th.getAttribute('data-im')]; if(im2) openLb(imgUrl(im2),'Captură'); return; }
   if(!editing) return;
   if((b=t.closest('[data-rc]'))){ draft.narative.splice(+b.getAttribute('data-rc'),1); renderChips(draft); touch(); return; }
   if((b=t.closest('[data-rw]'))){ draft.urmaresc.splice(+b.getAttribute('data-rw'),1); renderWatch(draft); touch(); return; }
@@ -2065,10 +2190,12 @@ window.addEventListener("hashchange",function(){show();window.scrollTo(0,0);});s
   else if(t.hasAttribute('data-wt')){ draft.urmaresc[+t.getAttribute('data-wt')].t=t.value; touch(); }
   else if(t.hasAttribute('data-wn')){ draft.urmaresc[+t.getAttribute('data-wn')].n=t.value; touch(); }
  });
- root.addEventListener('keydown',function(ev){ if(ev.target.id==='jn-tok'&&ev.key==='Enter') login(); if(ev.target.id==='jn-q'&&ev.key==='Escape'){ ev.target.value=''; doSearch(); } });
+ root.addEventListener('paste',onNotesPaste);
+ root.addEventListener('keydown',function(ev){ if(ev.target.id==='jn-tok'&&ev.key==='Enter') login(); if(ev.target.id==='jn-q'&&ev.key==='Escape'){ ev.target.value=''; doSearch(); } if(ev.key==='Escape') closeLb(); });
  document.addEventListener('click',function(ev){
   if(!ev.target.closest('.jn-search')) $('jn-res').hidden=true;
   if(!ev.target.closest('.jn-keybox')) $('jn-pop').hidden=true;
+  if(ev.target.id==='jn-lb') closeLb();
  });
  window.addEventListener('beforeunload',function(e){ if(editing&&dirty){ e.preventDefault(); e.returnValue=''; } });
  window.addEventListener('resize',function(){ syncFill(); });
@@ -2088,7 +2215,7 @@ window.addEventListener("hashchange",function(){show();window.scrollTo(0,0);});s
   }
  }
  window.addEventListener('hashchange',onShow); onShow();
- window.KS_JURNAL={go:go,state:function(){return {sel:sel,editing:editing,dirty:dirty,idx:idx,day:days[sel],err:err};}};
+ window.KS_JURNAL={go:go,state:function(){return {sel:sel,editing:editing,dirty:dirty,idx:idx,day:days[sel]||(draft&&draft),draft:draft,err:err};},ingestFiles:function(files){ if(!editing&&token()) startEdit(); return (files||[]).reduce(function(p,f){return p.then(function(){return ingestFile(f);});},Promise.resolve());}};
 })();
 </script>
 <script>
@@ -2424,19 +2551,22 @@ var KS_MD_FACTS = {"EJAxERvKU4kEVXn3NarjvRtgaMaJyP9ZuMeKA7JJpump":{"sym":"CHOO",
 <canvas id="ks-draw-cv" aria-hidden="true"></canvas>
 <div id="ks-draw-tb" role="toolbar" aria-label="Instrumente de desen"><span class="kdw-grip" title="Trage" aria-hidden="true"><svg viewBox="0 0 10 16" fill="currentColor"><circle cx="2.5" cy="2.5" r="1.4"/><circle cx="7.5" cy="2.5" r="1.4"/><circle cx="2.5" cy="8" r="1.4"/><circle cx="7.5" cy="8" r="1.4"/><circle cx="2.5" cy="13.5" r="1.4"/><circle cx="7.5" cy="13.5" r="1.4"/></svg></span><button type="button" class="kdw-tg" aria-pressed="false" title="Activează desenul (D)">DESEN: OPRIT</button><span class="kdw-dots"><button type="button" class="kdw-dot sel" data-c="#F5A623" style="background:#F5A623" aria-label="Chihlimbar" aria-pressed="true"></button><button type="button" class="kdw-dot" data-c="#DE6464" style="background:#DE6464" aria-label="Roșu" aria-pressed="false"></button><button type="button" class="kdw-dot" data-c="#86D098" style="background:#86D098" aria-label="Verde" aria-pressed="false"></button></span><button type="button" class="kdw-bt" data-a="undo" title="Anulează (Ctrl/Cmd+Z)">ANULEAZĂ</button><button type="button" class="kdw-bt" data-a="clear" title="Șterge tot">ȘTERGE</button></div>
 <script>
-/* Kishastreet freehand drawing (session only). Strokes are stored relative to the element they start on, so they stay attached to the content on scroll and resize. */
+/* Kishastreet / Jurnal freehand drawing (session only, not saved with the journal or ks_jurnal_* keys). Strokes are stored relative to the element they start on, so they stay attached to the content on scroll and resize. The canvas has pointer-events:none when the tool is off, so the notebook stays typable. */
 (function(){
  var cv=document.getElementById('ks-draw-cv'), tb=document.getElementById('ks-draw-tb');
  if(!cv||!tb||!cv.getContext) return;
  var ctx=cv.getContext('2d'), tg=tb.querySelector('.kdw-tg'), grip=tb.querySelector('.kdw-grip');
  var on=false, color='#F5A623', strokes=[], cur=null, raf=0, W=0, H=0, DPR=1;
  window.KS_DRAW={strokes:strokes};
- function isKs(){return (location.hash||'').slice(1)==='kishastreet';}
+ function isKs(){var h=(location.hash||'').slice(1);return h==='kishastreet'||h==='jurnal';}
  function anchorAt(x,y){
   var e=document.elementFromPoint(x,y);
   /* anchor on stable containers only (cards inside them are re-rendered by the live data refresh) */
-  var a=e&&e.closest&&e.closest('#view-kishastreet .gc-section,#view-kishastreet .ks-hero,#view-kishastreet .ks-cat-head,#view-kishastreet .ks-cat,.ks-footban');
-  return a||document.getElementById('view-kishastreet')||document.body;
+  var a=e&&e.closest&&e.closest('#view-kishastreet .gc-section,#view-kishastreet .ks-hero,#view-kishastreet .ks-cat-head,#view-kishastreet .ks-cat,.ks-footban,#view-jurnal .jn-book,#view-jurnal .jn-sheet,#view-jurnal .jn-spine,#view-jurnal');
+  if(a) return a;
+  var h=(location.hash||'').slice(1);
+  if(h==='jurnal') return document.getElementById('view-jurnal')||document.body;
+  return document.getElementById('view-kishastreet')||document.body;
  }
  function size(){
   DPR=Math.min(window.devicePixelRatio||1,2); W=window.innerWidth; H=window.innerHeight;
@@ -2525,7 +2655,7 @@ var KS_MD_FACTS = {"EJAxERvKU4kEVXn3NarjvRtgaMaJyP9ZuMeKA7JJpump":{"sym":"CHOO",
   size();
  });
  window.addEventListener('hashchange',function(){setTimeout(vis,0);});
- if(window.ResizeObserver){var vk=document.getElementById('view-kishastreet'); if(vk) new ResizeObserver(req).observe(vk);}
+ if(window.ResizeObserver){var vk=document.getElementById('view-kishastreet'); if(vk) new ResizeObserver(req).observe(vk); var vj=document.getElementById('view-jurnal'); if(vj) new ResizeObserver(req).observe(vj);}
  size(); vis();
 })();
 </script>
