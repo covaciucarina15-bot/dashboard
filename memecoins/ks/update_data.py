@@ -11,7 +11,8 @@ Scrie memecoins/ks/data.json = {"fred": {fetched, series}, "tlt": {...}, "fc": {
 - Crypto (cr): BTC/ETH/SOL Binance 24h (rezervă TradingView), BTC.D/ETH.D/USDT.D/TOTAL/TOTAL2/TOTAL3/IBIT/ETHA din scanner-ul TradingView
   (rezervă CoinGecko /global), volum 24h CoinGecko /global, Fear & Greed alternative.me (30 de zile), Altcoin Season calculat (vezi alt_season).
 - --fed-only: actualizează doar fc.fed.prob din last_price_dollars al pieței KXFED-<ședință>-T<prag DFEDTARU>, fără celelalte surse.
-- Money flow (`money_flow`, widget „Unde s-au dus banii"): variații pe 1/7/30/90 de zile calendaristice
+- Money flow (`money_flow`, widget „Unde s-au dus banii"): variații pe 7/30/90 de zile calendaristice
+  și 1Z = ultimul preț vs. închiderea sesiunii de tranzacționare precedente (nu aceeași bară, deci nu 0% înainte de deschiderea SUA),
   din închideri zilnice (nu Perf.W). Yahoo Finance chart API (DX-Y.NYB, TLT, ^GSPC, ^NDX, GC=F, SI=F,
   CL=F, HG=F, BTC-USD); TOTAL3 = capitalizare globală CoinMarketCap × (1 − dominanța BTC − dominanța ETH).
   Aur/argint sunt futures COMEX (Yahoo GC=F / SI=F), nu spot XAU/XAG — prețurile spot (TVC:GOLD/SILVER) diferă,
@@ -26,9 +27,11 @@ Scrie memecoins/ks/data.json = {"fred": {fetched, series}, "tlt": {...}, "fc": {
   ETH: ETHA 4,18 mld., ETH (Grayscale Mini) 1,47 mld., ETHE 1,11 mld. (urmează FETH 0,99 mld.). Lista e în ETF_FUNDS; se schimbă doar manual.
   Nu se suprascrie niciodată cu o dată mai veche; eșec: se păstrează `etf` anterior, iar în status.failed intră ETF-BTC / ETF-ETH (detalii în status.etf).
 - Sectoare S&P 500 (`sectors`, widget „Ce sectoare cresc în S&P 500”): 11 ETF-uri sectoriale SPDR (XLK, XLV, XLF, XLY, XLP, XLC, XLI, XLE, XLU, XLB, XLRE)
-  ca proxy pentru sectoarele GICS. Aceeași sursă și metodă ca money_flow: închideri zilnice Yahoo Finance, variație față de
-  închiderea de acum 1/7/30/90 de zile calendaristice (nu Perf.W / Perf.1M / Perf.3M). Overlay live pe pagină: close TradingView
-  față de prețul de referință stocat în `ref`, niciodată Perf.*. Nu se suprascrie un simbol cu o dată mai veche; la eșec se
+  ca proxy pentru sectoarele GICS. Aceeași sursă și metodă ca money_flow: închideri zilnice Yahoo Finance.
+  7Z/30Z/90Z = față de închiderea de acum 7/30/90 de zile calendaristice (nu Perf.W / Perf.1M / Perf.3M).
+  1Z = ultimul preț față de închiderea sesiunii de tranzacționare precedente (strict înainte de data ultimului bar),
+  nu față de aceeași bară: înainte de deschiderea SUA, 1Z este sesiunea de ieri vs. sesiunea dinainte, nu 0%.
+  Overlay live pe pagină: close TradingView față de prețul de referință stocat în `ref`, niciodată Perf.*. Nu se suprascrie un simbol cu o dată mai veche; la eșec se
   păstrează ultima valoare bună, iar în status.failed intră SEC-<TICKER> (detalii în status.sectors).
 Dacă o sursă eșuează, se păstrează ultimele valori bune din data.json existent. Ieșire mereu cu cod 0."""
 import csv, io, json, os, sys, time, datetime as dt, urllib.request, urllib.parse, http.cookiejar
@@ -699,6 +702,28 @@ def mf_on_or_before(rows, target):
             break
     return hit
 
+def mf_pack_periods(rows, latest_d, latest_px, today):
+    """7/30/90: calendar days back from `today` (NL). 1D: last price vs the previous completed
+    trading-day close (last bar strictly before latest_d). Before the US open, that is yesterday's
+    session vs the session before it, not 0% against the same close."""
+    refs, pcts = {}, {}
+    for n in MF_PERIODS:
+        if n == 1 and latest_d:
+            try:
+                target = (dt.date.fromisoformat(str(latest_d)[:10]) - dt.timedelta(days=1)).isoformat()
+            except Exception:
+                target = (today - dt.timedelta(days=1)).isoformat()
+        else:
+            target = (today - dt.timedelta(days=n)).isoformat()
+        hit = mf_on_or_before(rows, target)
+        if hit and latest_px and hit[1]:
+            refs[str(n)] = {"d": hit[0], "px": hit[1]}
+            pcts[str(n)] = 100.0 * (latest_px / hit[1] - 1.0)
+        else:
+            refs[str(n)] = None
+            pcts[str(n)] = None
+    return refs, pcts
+
 def mf_yahoo_rows(sym):
     url = "https://query1.finance.yahoo.com/v8/finance/chart/" + urllib.parse.quote(sym, safe="") + "?range=1y&interval=1d"
     r = json.loads(yahoo_body(url))["chart"]["result"][0]
@@ -775,16 +800,7 @@ def money_flow_update(prev_mf):
     today = dt.date.fromisoformat(asof_d)
 
     def pack(key, sym, tv, live, rows, latest_d, latest_px):
-        refs, pcts = {}, {}
-        for n in MF_PERIODS:
-            target = (today - dt.timedelta(days=n)).isoformat()
-            hit = mf_on_or_before(rows, target)
-            if hit and latest_px and hit[1]:
-                refs[str(n)] = {"d": hit[0], "px": hit[1]}
-                pcts[str(n)] = 100.0 * (latest_px / hit[1] - 1.0)
-            else:
-                refs[str(n)] = None
-                pcts[str(n)] = None
+        refs, pcts = mf_pack_periods(rows, latest_d, latest_px, today)
         return {"id": key, "sym": sym, "tv": tv, "live": bool(live), "latest": latest_px,
                 "latest_date": latest_d, "ref": refs, "pct": pcts}
 
@@ -945,17 +961,8 @@ def sectors_update(prev_sec):
     today = dt.date.fromisoformat(asof_d)
 
     def pack(key, name, tick, rows, latest_d, latest_px):
-        # Identic cu money_flow_update.pack (aceleași zile calendaristice, aceleași închideri).
-        refs, pcts = {}, {}
-        for n in MF_PERIODS:
-            target = (today - dt.timedelta(days=n)).isoformat()
-            hit = mf_on_or_before(rows, target)
-            if hit and latest_px and hit[1]:
-                refs[str(n)] = {"d": hit[0], "px": hit[1]}
-                pcts[str(n)] = 100.0 * (latest_px / hit[1] - 1.0)
-            else:
-                refs[str(n)] = None
-                pcts[str(n)] = None
+        # Identic cu money_flow_update.pack (mf_pack_periods): 7/30/90 calendaristice, 1Z = sesiunea precedentă.
+        refs, pcts = mf_pack_periods(rows, latest_d, latest_px, today)
         return {"id": key, "name": name, "ticker": tick, "sym": tick,
                 "tv": "AMEX:" + tick, "live": True, "latest": latest_px,
                 "latest_date": latest_d, "ref": refs, "pct": pcts}
