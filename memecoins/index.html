@@ -346,12 +346,13 @@ noscript{display:block;padding:20px;color:#DE6464}
 }
 /* KS-SEC:css end */</style>
 <style id="jn-css">
-/* ===== JURNAL (en29 + en30 width) =====
-   On the Jurnal tab only, the shared footer photo (.ks-footban) is hidden.
-   The notebook fills the same width as that photo (en29 measured: 1640px at 1920,
-   388px at 412) by using the footban container's max-width and side padding
-   (1680 / 20px desktop; 12px sides at max-width 640). */
-#view-jurnal:not([hidden]) ~ .ks-footban{display:none!important}
+/* ===== JURNAL (en29–en31) =====
+   Jurnal tab only: hide the shared footer photo and the back-to-top arrow.
+   Desktop (min-width 761): the notebook fills the viewport (100dvh minus the
+   sticky header, 16–24px side margins). Pe scurt stretches to the calendar
+   bottom so it sits just above Notițele mele. Mobile keeps normal scrolling. */
+#view-jurnal:not([hidden]) ~ .ks-footban,
+#view-jurnal:not([hidden]) ~ .ks-totop-wrap{display:none!important}
 #view-jurnal .jn-wrap{max-width:none;width:100%;margin:0 auto;overflow-x:clip}
 #view-jurnal .jn-book{position:relative;display:grid;grid-template-columns:200px 28px minmax(0,1fr);border-radius:24px;border:1px solid rgba(167,139,250,.35);background:radial-gradient(900px 300px at 0% 0%,rgba(46,76,226,.22),transparent 60%),radial-gradient(700px 300px at 100% 0%,rgba(167,139,250,.18),transparent 60%),linear-gradient(180deg,#050c22,#020716);box-shadow:0 0 0 1px rgba(46,76,226,.15),0 18px 50px rgba(0,0,0,.5),0 0 40px rgba(124,92,255,.12);color:#E6E6E6;font-size:15px;line-height:1.5}
 #view-jurnal .jn-glow{position:absolute;right:-60px;top:-80px;width:520px;height:260px;background:radial-gradient(closest-side,rgba(124,92,255,.30),transparent);pointer-events:none;z-index:0}
@@ -461,6 +462,7 @@ noscript{display:block;padding:20px;color:#DE6464}
 #view-jurnal .jn-add{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;border:1px dashed rgba(167,139,250,.45);color:#A78BFA;font-size:12px;font-weight:800;white-space:nowrap}
 #view-jurnal .jn-add:hover{background:rgba(124,92,255,.10)}
 #view-jurnal .jn-chip-in{all:unset;box-sizing:border-box;width:140px;padding:5px 10px;border-radius:999px;border:1px solid rgba(167,139,250,.55);background:rgba(1,5,15,.5);color:#E6E6E6;font-size:12px;font-weight:700}
+#view-jurnal .jn-watchbox{margin-top:14px;min-width:0}
 #view-jurnal .jn-watch{display:flex;flex-direction:column;gap:8px;margin-top:2px}
 #view-jurnal .jn-item{display:flex;align-items:flex-start;gap:8px;padding:9px 10px;border-radius:12px;border:1px solid rgba(148,192,253,.14);background:rgba(1,5,15,.4)}
 #view-jurnal .jn-item .jn-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
@@ -524,6 +526,177 @@ noscript{display:block;padding:20px;color:#DE6464}
 }
 @media (max-width:640px){
 #view-jurnal .kd-ph{padding-left:12px;padding-right:12px}
+}
+
+/* ===== en31: desktop fill + scale ===== */
+html.jn-on,html.jn-on body{height:100%;overflow:hidden}
+@media (max-width:760px){
+html.jn-on,html.jn-on body{height:auto;overflow:auto}
+}
+@media (min-width:761px){
+#view-jurnal{
+  --jn-side:clamp(16px,1.2vw,24px);
+  --jn-gap:clamp(14px,1vw,18px);
+  --jn-fs:clamp(15px,0.82vw + 0.12vh,20px);
+  --jn-title:clamp(28px,1.5vw + 0.5vh,42px);
+  --jn-when:clamp(20px,1.15vw + 0.35vh,32px);
+  --jn-cal:clamp(30px,1.85vw + 0.35vh,48px);
+  --jn-lbl:clamp(11px,0.52vw + 0.12vh,14px);
+  --jn-sm:clamp(11px,0.5vw + 0.1vh,14px);
+  --jn-pad:clamp(10px,0.7vw,16px);
+}
+#view-jurnal:not([hidden]){
+  display:flex!important;
+  flex-direction:column;
+  box-sizing:border-box;
+  height:calc(100vh - var(--jn-menu,56px));
+  height:calc(100dvh - var(--jn-menu,56px));
+  max-height:calc(100vh - var(--jn-menu,56px));
+  max-height:calc(100dvh - var(--jn-menu,56px));
+  overflow:hidden;
+}
+#view-jurnal .kd-ph{
+  flex:1 1 auto;
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  max-width:none!important;
+  width:100%;
+  margin:0;
+  padding:10px var(--jn-side) 14px!important;
+  box-sizing:border-box;
+  height:100%;
+}
+#view-jurnal .jn-wrap{
+  flex:1 1 auto;
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  width:100%;
+  max-width:none;
+  height:100%;
+  overflow:hidden;
+}
+#view-jurnal .jn-book{
+  flex:1 1 auto;
+  min-height:0;
+  height:100%;
+  display:grid;
+  grid-template-columns:minmax(210px,clamp(210px,12vw,280px)) 32px minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr);
+  align-items:stretch;
+  font-size:var(--jn-fs);
+  line-height:1.5;
+  overflow:hidden;
+}
+#view-jurnal .jn-spine{
+  height:100%;
+  min-height:0;
+  overflow:auto;
+  padding:clamp(16px,1.2vw,22px) 0 clamp(14px,1vw,18px) clamp(12px,1vw,18px);
+}
+#view-jurnal .jn-spine h2{font-size:var(--jn-lbl)}
+#view-jurnal .jn-rt{padding:clamp(8px,0.7vw,12px) clamp(10px,0.8vw,14px);font-size:calc(var(--jn-fs) * .92)}
+#view-jurnal .jn-rt b{font-size:calc(var(--jn-fs) * .95);line-height:1.2}
+#view-jurnal .jn-rt small{font-size:var(--jn-sm)}
+#view-jurnal .jn-spine-foot{font-size:var(--jn-sm);line-height:1.4}
+#view-jurnal .jn-rings{
+  height:100%;
+  min-height:0;
+  justify-content:space-evenly;
+  padding:clamp(36px,6vh,72px) 0 clamp(16px,2vh,24px);
+  gap:0;
+}
+#view-jurnal .jn-sheet{
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  min-height:0;
+  height:100%;
+  margin:8px 14px 8px 0;
+  padding:clamp(14px,1.2vw,22px) clamp(16px,1.3vw,26px) clamp(12px,1vw,18px);
+  overflow:hidden;
+}
+#view-jurnal .jn-head{flex:0 0 auto;align-items:center;padding-bottom:var(--jn-gap);margin-bottom:var(--jn-gap)}
+#view-jurnal .jn-tile{width:clamp(52px,3.2vw,68px);height:clamp(52px,3.2vw,68px);border-radius:16px}
+#view-jurnal .jn-tile svg{width:clamp(24px,1.5vw,32px);height:clamp(24px,1.5vw,32px)}
+#view-jurnal .jn-title{font-size:var(--jn-title);line-height:1.15}
+#view-jurnal .jn-mode{font-size:var(--jn-sm);padding:5px 12px}
+#view-jurnal .jn-search{width:clamp(240px,18vw,360px);padding:8px 14px}
+#view-jurnal .jn-search input{font-size:calc(var(--jn-fs) * .9)}
+#view-jurnal .jn-key{font-size:var(--jn-sm);padding:7px 12px}
+#view-jurnal .jn-chipbtn{font-size:var(--jn-sm);padding:6px 12px}
+#view-jurnal .jn-dayrow{
+  flex:0 0 auto;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(300px,clamp(300px,22vw,400px));
+  gap:var(--jn-gap);
+  align-items:stretch;
+  margin-bottom:var(--jn-gap);
+  min-height:0;
+}
+#view-jurnal .jn-daycol{display:flex;flex-direction:column;gap:var(--jn-gap);min-height:0;height:100%}
+#view-jurnal .jn-datenav{flex:0 0 auto}
+#view-jurnal .jn-nav{font-size:var(--jn-sm);padding:8px 14px}
+#view-jurnal .jn-when{font-size:var(--jn-when);line-height:1.2}
+#view-jurnal .jn-meta{font-size:var(--jn-sm)}
+#view-jurnal .jn-lbl{font-size:var(--jn-lbl);margin:0 0 8px}
+#view-jurnal .jn-lbl .jn-hint{font-size:var(--jn-sm)}
+#view-jurnal .jn-shortbox{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
+#view-jurnal .jn-shortbox .jn-ed,
+#view-jurnal .jn-block .jn-ed.tall{
+  flex:1 1 auto;
+  min-height:0;
+  height:auto;
+  overflow:auto;
+  resize:none;
+}
+#view-jurnal .jn-ed{font-size:var(--jn-fs);line-height:1.5;padding:var(--jn-pad) calc(var(--jn-pad) + 2px)}
+#view-jurnal .jn-cal{display:flex;flex-direction:column;padding:var(--jn-pad);border-radius:18px;height:100%;box-sizing:border-box}
+#view-jurnal .jn-cal-head{flex:0 0 auto;margin-bottom:8px}
+#view-jurnal .jn-cal-head b{font-size:calc(var(--jn-fs) * .9)}
+#view-jurnal .jn-arr button{width:26px;height:26px;font-size:15px}
+#view-jurnal .jn-dow{flex:0 0 auto}
+#view-jurnal .jn-dow span{font-size:var(--jn-sm);padding:4px 0}
+#view-jurnal .jn-days{flex:0 0 auto}
+#view-jurnal .jn-days button,#view-jurnal .jn-days span{
+  height:var(--jn-cal);
+  font-size:calc(var(--jn-cal) * .42);
+  border-radius:10px;
+}
+#view-jurnal .jn-days .jn-mk{width:5px;height:5px;bottom:4px}
+#view-jurnal .jn-leg{font-size:var(--jn-sm);margin-top:auto;padding-top:8px}
+#view-jurnal .jn-mid{
+  flex:1 1 0;
+  min-height:0;
+  display:grid;
+  grid-template-columns:minmax(0,1.2fr) minmax(300px,.8fr);
+  gap:var(--jn-gap);
+  margin-bottom:var(--jn-gap);
+  align-items:stretch;
+}
+#view-jurnal .jn-block{
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  height:100%;
+  padding:var(--jn-pad) calc(var(--jn-pad) + 2px);
+  border-radius:18px;
+}
+#view-jurnal .jn-chips{gap:8px}
+#view-jurnal .jn-chip,#view-jurnal .jn-add{font-size:var(--jn-sm);padding:6px 12px}
+#view-jurnal .jn-watchbox{flex:1 1 auto;display:flex;flex-direction:column;min-height:0;margin-top:14px}
+#view-jurnal .jn-watch{flex:1 1 auto;min-height:0;overflow:auto}
+#view-jurnal .jn-item{padding:10px 12px}
+#view-jurnal .jn-item b{font-size:calc(var(--jn-fs) * .95)}
+#view-jurnal .jn-item span,#view-jurnal .jn-item input.n{font-size:var(--jn-sm)}
+#view-jurnal .jn-empty{font-size:var(--jn-sm)}
+#view-jurnal .jn-save{flex:0 0 auto;padding:12px 16px;margin-bottom:8px}
+#view-jurnal .jn-st .jn-ok{font-size:calc(var(--jn-fs) * .92)}
+#view-jurnal .jn-st .jn-sub{font-size:var(--jn-sm)}
+#view-jurnal .jn-btn{font-size:calc(var(--jn-fs) * .95);padding:11px 20px}
+#view-jurnal .jn-btn2{font-size:calc(var(--jn-fs) * .9);padding:10px 16px}
+#view-jurnal .jn-foot{flex:0 0 auto;font-size:var(--jn-sm)}
 }
 </style>
 </head>
@@ -1475,7 +1648,7 @@ window.KS_IC=function(id){return "";};
 </section>
 <!--JN-HTML-->
 <section id="view-jurnal" class="kd-view" hidden>
-<div class="kd-ph" style="padding-top:18px">
+<div class="kd-ph">
 <div class="jn-wrap">
 <section class="jn-book" aria-labelledby="jn-title">
 <div class="jn-glow" aria-hidden="true"></div>
@@ -1508,14 +1681,14 @@ window.KS_IC=function(id){return "";};
 <div class="jn-datebig"><p class="jn-when" id="jn-when"></p><p class="jn-meta" id="jn-meta"></p></div>
 <button type="button" class="jn-nav" id="jn-next">ziua următoare →</button>
 </div>
-<div><p class="jn-lbl">Pe scurt</p><textarea class="jn-ed" id="jn-short" rows="3" readonly></textarea></div>
+<div class="jn-shortbox"><p class="jn-lbl">Pe scurt</p><textarea class="jn-ed" id="jn-short" rows="3" readonly></textarea></div>
 </div>
 <aside class="jn-cal" id="jn-cal"></aside>
 </div>
 <div class="jn-mid">
 <div class="jn-block"><p class="jn-lbl">Notițele mele <span class="jn-hint">text liber</span></p><textarea class="jn-ed tall" id="jn-notes" rows="5" readonly></textarea></div>
 <div class="jn-block"><p class="jn-lbl">Narative</p><div class="jn-chips" id="jn-chips"></div>
-<div style="margin-top:14px"><p class="jn-lbl">Ce urmăresc</p><div class="jn-watch" id="jn-watch"></div></div></div>
+<div class="jn-watchbox"><p class="jn-lbl">Ce urmăresc</p><div class="jn-watch" id="jn-watch"></div></div></div>
 </div>
 <div class="jn-save" id="jn-save"><div class="jn-st" id="jn-st"></div><div class="jn-acts" id="jn-acts"></div></div>
 <div class="jn-foot"><span><b>NFA</b> · Nu este sfat financiar.</span></div>
@@ -1749,7 +1922,20 @@ window.addEventListener("hashchange",function(){show();window.scrollTo(0,0);});s
 
  /* ---------- render ---------- */
  function chipCls(name){ var k=norm(name); var fixed={ai:'',cyber:'c1',quantum:'c2',fed:'c3',petrol:'c4',oil:'c4'}; if(k in fixed) return fixed[k]; var h=0; for(var i=0;i<k.length;i++) h=(h*31+k.charCodeAt(i))>>>0; return ['','c1','c2','c3','c4','c5'][h%6]; }
- function autosize(t){ t.style.height='auto'; t.style.height=(t.scrollHeight+2)+'px'; }
+ function isMobileJN(){ return window.matchMedia && window.matchMedia('(max-width:760px)').matches; }
+ function menuH(){ var m=document.querySelector('.kd-menu'); return m?m.offsetHeight:56; }
+ function syncFill(){
+  var on=(location.hash||'').slice(1)==='jurnal';
+  document.documentElement.classList.toggle('jn-on', on);
+  document.documentElement.style.setProperty('--jn-menu', menuH()+'px');
+  var a=$('jn-short'), b=$('jn-notes');
+  if(a) autosize(a); if(b) autosize(b);
+ }
+ function autosize(t){
+  if(!t) return;
+  if(!isMobileJN()){ t.style.height=''; return; }
+  t.style.height='auto'; t.style.height=(t.scrollHeight+2)+'px';
+ }
  function renderRecent(){
   var set=savedSet(), list=[today].concat(idx.days.map(function(e){return e.d;}).filter(function(d){return d!==today;})).slice(0,8);
   if(list.indexOf(sel)<0) list.push(sel);
@@ -1898,7 +2084,7 @@ window.addEventListener("hashchange",function(){show();window.scrollTo(0,0);});s
   if(!ev.target.closest('.jn-keybox')) $('jn-pop').hidden=true;
  });
  window.addEventListener('beforeunload',function(e){ if(editing&&dirty){ e.preventDefault(); e.returnValue=''; } });
- window.addEventListener('resize',function(){ autosize($('jn-short')); autosize($('jn-notes')); });
+ window.addEventListener('resize',function(){ syncFill(); });
 
  function init(){
   if(inited) return; inited=true;
@@ -1906,7 +2092,14 @@ window.addEventListener("hashchange",function(){show();window.scrollTo(0,0);});s
   render();
   Promise.all([loadIdx(),loadDay(sel)]).then(afterDay);
  }
- function onShow(){ if((location.hash||'').slice(1)==='jurnal'){ init(); document.title='Jurnal Kishastreet'; setTimeout(function(){ if((location.hash||'').slice(1)==='jurnal') document.title='Jurnal Kishastreet'; },300); setTimeout(function(){ autosize($('jn-short')); autosize($('jn-notes')); },0); } }
+ function onShow(){
+  syncFill();
+  if((location.hash||'').slice(1)==='jurnal'){
+    init(); document.title='Jurnal Kishastreet';
+    setTimeout(function(){ if((location.hash||'').slice(1)==='jurnal') document.title='Jurnal Kishastreet'; },300);
+    setTimeout(syncFill,0);
+  }
+ }
  window.addEventListener('hashchange',onShow); onShow();
  window.KS_JURNAL={go:go,state:function(){return {sel:sel,editing:editing,dirty:dirty,idx:idx,day:days[sel],err:err};}};
 })();
