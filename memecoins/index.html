@@ -722,6 +722,7 @@ html.jn-on,html.jn-on body{height:auto;overflow:auto}
 <a class="kd-tab" role="tab" href="#kishastreet" data-view="kishastreet">Kishastreet</a>
 <a class="kd-tab" role="tab" href="#jurnal" data-view="jurnal">Jurnal</a>
 </div><div class="ks-stick" id="ks-stick" aria-hidden="true"><div class="ks-stick-in" role="navigation" aria-label="Categorii Kishastreet"><svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute"><defs><linearGradient id="ksg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#F0E9FF"/><stop offset="100%" stop-color="#8B74FF"/></linearGradient></defs></svg><button type="button" class="ks-stick-it" data-go="ks-news" aria-label="Știri"><span class="ks-stick-ic"><svg viewBox="0 0 24 24" fill="none" stroke="url(#ksg)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.8h8.2L19.2 8v12.2H7z"/><path d="M15.2 3.8V8h4"/><path d="M10 11.5h6.2M10 14.6h6.2M10 17.6h4.2"/></svg></span><span class="ks-stick-lb">Știri</span><span class="ks-stick-soon" aria-hidden="true"></span></button><button type="button" class="ks-stick-it" data-go="ks-memesdrama" aria-label="MemesDrama"><span class="ks-stick-ic"><svg viewBox="0 0 24 24" fill="none" stroke="url(#ksg)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="M8.3 15.6V8.6l3.7 4.4 3.7-4.4v7"/></svg></span><span class="ks-stick-lb">MemesDrama</span><span class="ks-stick-soon" aria-hidden="true"></span></button><button type="button" class="ks-stick-it" data-go="ks-offers" aria-label="Oferte"><span class="ks-stick-ic"><svg viewBox="0 0 24 24" fill="none" stroke="url(#ksg)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="9" width="16" height="11" rx="1.6"/><path d="M3.4 9h17.2M12 9v11"/><path d="M12 9c-1.3-3.6-5.2-4.2-5.2-1.6C6.8 8.6 8.6 9 12 9zM12 9c1.3-3.6 5.2-4.2 5.2-1.6 0 1.2-1.8 1.6-5.2 1.6z"/></svg></span><span class="ks-stick-lb">Oferte</span><span class="ks-stick-soon" aria-hidden="true"></span></button><button type="button" class="ks-stick-it" data-go="ks-yields" aria-label="Randamente și dobânzi"><span class="ks-stick-ic"><svg viewBox="0 0 24 24" fill="none" stroke="url(#ksg)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.4" cy="7.4" r="2.55"/><circle cx="16.6" cy="16.6" r="2.55"/><path d="M16.8 6.2L7.2 17.8"/></svg></span><span class="ks-stick-lb">Randamente</span><span class="ks-stick-soon" aria-hidden="true"></span></button><button type="button" class="ks-stick-it" data-go="ks-markets" aria-label="Piețe"><span class="ks-stick-ic"><svg viewBox="0 0 24 24" fill="none" stroke="url(#ksg)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.2" y="13.2" width="3.3" height="6.8" rx="0.8" fill="url(#ksg)" stroke="none"/><rect x="8.2" y="8.6" width="3.3" height="11.4" rx="0.8" fill="url(#ksg)" stroke="none"/><rect x="13.2" y="10.4" width="3.3" height="9.6" rx="0.8" fill="url(#ksg)" stroke="none"/><path d="M12.8 9.2L19 3.2"/><path d="M14.8 3.2H19V7.4"/></svg></span><span class="ks-stick-lb">Piețe</span><span class="ks-stick-soon" aria-hidden="true"></span></button></div></div>
+<div id="ks-draw-slot" class="kd-draw-slot"></div>
 </div></nav>
 <div id="view-memecoins" class="kd-view">
 <div id="root"></div>
@@ -2547,6 +2548,36 @@ var KS_MD_FACTS = {"EJAxERvKU4kEVXn3NarjvRtgaMaJyP9ZuMeKA7JJpump":{"sym":"CHOO",
 @media (hover:hover){#ks-draw-tb .kdw-bt:hover{border-color:rgba(148,192,253,.28);background:rgba(46,76,226,.18)}#ks-draw-tb .kdw-tg:not(.on):hover{color:#9A9A9A}}
 #ks-draw-tb button:focus-visible{outline:2px solid #94C0FD;outline-offset:2px}
 @media (max-width:700px){#ks-draw-tb{top:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px));gap:5px;padding:4px 6px 4px 4px}#ks-draw-tb .kdw-tg{padding:5px 9px;font-size:10.5px}#ks-draw-tb .kdw-bt{padding:5px 6px;font-size:10px}#ks-draw-tb .kdw-dot{width:14px;height:14px}#ks-draw-tb .kdw-dots{gap:6px}}
+/* en34: on Jurnal only, dock the toolbar in the top menu row (right, vertically centered). Kishastreet keeps the floating bar. */
+.kd-draw-slot{display:none;margin-left:auto;align-items:center;flex:0 0 auto;min-width:0}
+html.jn-on .kd-draw-slot{display:flex}
+html.jn-on .kd-menu{z-index:140}
+#ks-draw-tb.kdw-docked{
+  position:static;
+  left:auto;right:auto;top:auto;bottom:auto;
+  transform:none;
+  z-index:auto;
+  margin:0;
+  gap:6px;
+  padding:3px 8px 3px 5px;
+  align-self:center;
+  box-shadow:0 4px 14px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.08);
+}
+#ks-draw-tb.kdw-docked.is-vis{display:flex}
+#ks-draw-tb.kdw-docked .kdw-grip{width:16px;height:22px;cursor:default}
+#ks-draw-tb.kdw-docked .kdw-grip svg{width:9px;height:14px}
+#ks-draw-tb.kdw-docked .kdw-tg{padding:5px 11px;font-size:12px;line-height:16px;letter-spacing:.06em}
+#ks-draw-tb.kdw-docked .kdw-bt{padding:5px 8px;font-size:11px;line-height:16px}
+#ks-draw-tb.kdw-docked .kdw-dot{width:14px;height:14px}
+#ks-draw-tb.kdw-docked .kdw-dots{gap:6px}
+@media (max-width:760px){
+  html.jn-on .kd-menu-in{flex-wrap:wrap;row-gap:4px}
+  html.jn-on .kd-draw-slot{flex:1 1 100%;margin-left:0;justify-content:center;width:100%}
+  #ks-draw-tb.kdw-docked{width:100%;justify-content:center;padding:3px 6px;gap:5px}
+  #ks-draw-tb.kdw-docked .kdw-tg{padding:4px 9px;font-size:11px;line-height:14px}
+  #ks-draw-tb.kdw-docked .kdw-bt{padding:4px 7px;font-size:10px;line-height:14px}
+  #ks-draw-tb.kdw-docked .kdw-dot{width:13px;height:13px}
+}
 </style>
 <canvas id="ks-draw-cv" aria-hidden="true"></canvas>
 <div id="ks-draw-tb" role="toolbar" aria-label="Instrumente de desen"><span class="kdw-grip" title="Trage" aria-hidden="true"><svg viewBox="0 0 10 16" fill="currentColor"><circle cx="2.5" cy="2.5" r="1.4"/><circle cx="7.5" cy="2.5" r="1.4"/><circle cx="2.5" cy="8" r="1.4"/><circle cx="7.5" cy="8" r="1.4"/><circle cx="2.5" cy="13.5" r="1.4"/><circle cx="7.5" cy="13.5" r="1.4"/></svg></span><button type="button" class="kdw-tg" aria-pressed="false" title="Activează desenul (D)">DESEN: OPRIT</button><span class="kdw-dots"><button type="button" class="kdw-dot sel" data-c="#F5A623" style="background:#F5A623" aria-label="Chihlimbar" aria-pressed="true"></button><button type="button" class="kdw-dot" data-c="#DE6464" style="background:#DE6464" aria-label="Roșu" aria-pressed="false"></button><button type="button" class="kdw-dot" data-c="#86D098" style="background:#86D098" aria-label="Verde" aria-pressed="false"></button></span><button type="button" class="kdw-bt" data-a="undo" title="Anulează (Ctrl/Cmd+Z)">ANULEAZĂ</button><button type="button" class="kdw-bt" data-a="clear" title="Șterge tot">ȘTERGE</button></div>
@@ -2597,8 +2628,23 @@ var KS_MD_FACTS = {"EJAxERvKU4kEVXn3NarjvRtgaMaJyP9ZuMeKA7JJpump":{"sym":"CHOO",
   on=!!v&&isKs(); tg.classList.toggle('on',on); tg.textContent=on?'DESEN: ACTIV':'DESEN: OPRIT'; tg.setAttribute('aria-pressed',on?'true':'false');
   cv.classList.toggle('is-on',on); if(!on) cur=null;
  }
+ function isJurnal(){return (location.hash||'').slice(1)==='jurnal';}
+ function homeTb(){ if(cv&&cv.parentNode&&tb.parentNode!==cv.parentNode){ if(cv.nextSibling) cv.parentNode.insertBefore(tb,cv.nextSibling); else cv.parentNode.appendChild(tb); } }
+ function dock(){
+  var slot=document.getElementById('ks-draw-slot');
+  tb.style.transform=''; tb.style.left=''; tb.style.top=''; tb.style.bottom='';
+  if(isJurnal()&&slot){
+   if(tb.parentNode!==slot) slot.appendChild(tb);
+   tb.classList.add('kdw-docked');
+  } else {
+   tb.classList.remove('kdw-docked');
+   homeTb();
+  }
+  var m=document.querySelector('.kd-menu');
+  if(m) document.documentElement.style.setProperty('--jn-menu', m.offsetHeight+'px');
+ }
  function vis(){
-  var k=isKs(); tb.classList.toggle('is-vis',k); cv.classList.toggle('is-vis',k);
+  var k=isKs(); dock(); tb.classList.toggle('is-vis',k); cv.classList.toggle('is-vis',k);
   if(!k) setOn(false); req();
  }
  function undo(){ if(strokes.length){strokes.pop(); req();} }
@@ -2632,6 +2678,7 @@ var KS_MD_FACTS = {"EJAxERvKU4kEVXn3NarjvRtgaMaJyP9ZuMeKA7JJpump":{"sym":"CHOO",
  /* drag the toolbar by its grip */
  var drag=null;
  grip.addEventListener('pointerdown',function(e){
+  if(tb.classList.contains('kdw-docked')) return;
   e.preventDefault(); var r=tb.getBoundingClientRect(); drag={dx:e.clientX-r.left,dy:e.clientY-r.top};
   tb.style.transform='none'; tb.style.left=r.left+'px'; tb.style.top=r.top+'px'; tb.style.bottom='auto';
   try{grip.setPointerCapture(e.pointerId);}catch(_){}
@@ -2650,9 +2697,10 @@ var KS_MD_FACTS = {"EJAxERvKU4kEVXn3NarjvRtgaMaJyP9ZuMeKA7JJpump":{"sym":"CHOO",
  });
  window.addEventListener('scroll',req,{passive:true});
  window.addEventListener('resize',function(){
-  var r=tb.getBoundingClientRect();
-  if(tb.style.left&&(r.right>window.innerWidth||r.bottom>window.innerHeight)){tb.style.left='';tb.style.top='';tb.style.bottom='';tb.style.transform='';}
-  size();
+  if(tb.classList.contains('kdw-docked')){ tb.style.left='';tb.style.top='';tb.style.bottom='';tb.style.transform=''; }
+  else { var r=tb.getBoundingClientRect();
+    if(tb.style.left&&(r.right>window.innerWidth||r.bottom>window.innerHeight)){tb.style.left='';tb.style.top='';tb.style.bottom='';tb.style.transform='';} }
+  size(); dock();
  });
  window.addEventListener('hashchange',function(){setTimeout(vis,0);});
  if(window.ResizeObserver){var vk=document.getElementById('view-kishastreet'); if(vk) new ResizeObserver(req).observe(vk); var vj=document.getElementById('view-jurnal'); if(vj) new ResizeObserver(req).observe(vj);}
