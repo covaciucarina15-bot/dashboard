@@ -1,7 +1,7 @@
 {
   "date": "2026-12-03",
   "pe_scurt": "- Frica de calculatoare cuantice a pornit după ce Elon Musk a scris că „protocoalele mai vechi nu mai sunt sigure”, în aceeași zi în care marile firme tech au cerut trecerea urgentă la o criptare nouă. Hunter Beast, chiar omul care lucrează la apărarea Bitcoin împotriva lor, a recunoscut că și-a vândut Bitcoin.\n\n- BTC a scăzut sub 51.000 de dolari, cel mai jos nivel din ultimii doi ani. ETH a ajuns pe la 1.500 de dolari.\n\n- Cloudflare și Elon au venit să liniștească lumea. Elon a scris „Bitcoin-ul vostru e în siguranță (deocamdată)”, iar Cloudflare a explicat pe blog că nu există niciun pericol imediat în următorii 1-2 ani, deși șeful lor speriase lumea dimineața.\n\n- Coinbase a intrat în „Code Red”, adică în mod de urgență, chiar dacă șeful lor, Brian Armstrong, spune că nu există niciun pericol imediat și că vrea doar să liniștească clienții.\n\n- Solace și-a închis pariul pe scăderea Zcash cu o pierdere de 1,26 milioane de dolari.",
-  "notite": "- am avut short pe btc si eth pana in low, pe care le-am inchis in profit\n- am luat long pe CRWD si QNT \n- USDT.D la ATH",
+  "notite": "- am avut short pe btc si eth pana in low, pe care le-am inchis in profit\n- am luat long pe CRWD si QNT \n- USDT.D la ATH\n\n",
   "narative": [
     "panica cuantic BTC"
   ],
@@ -15,6 +15,21 @@
       "n": ""
     }
   ],
+  "images": [
+    {
+      "src": "img/2026-12-03-1.webp",
+      "w": 608,
+      "h": 389,
+      "n": 1
+    },
+    {
+      "src": "img/2026-12-03-2.webp",
+      "w": 266,
+      "h": 244,
+      "n": 2
+    }
+  ],
+  "img_n": 2,
   "saved": "2026-12-03",
-  "v": 2
+  "v": 3
 }
