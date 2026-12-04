@@ -176,8 +176,9 @@ ptlt = prev.get("tlt") or {}
 
 now_utc = dt.datetime.now(UTC)
 series, failed = {}, []
-# FRED (17 CSV-uri zilnice), Trezoreria și paginile Trading Economics nu țin 96 de cereri/zi.
-# Le reluăm la cel mult 6 ore. Jobul tot pornește la 15 minute și reîmprospătează prețurile intraday.
+# FRED (17 CSV-uri zilnice) se ia la fiecare rulare (15 minute). O serie eșuată
+# păstrează ultima valoare salvată. Prognozele lunare (Trading Economics) rămân
+# la cel mult 6 ore. Trezoreria se încearcă la fiecare rulare.
 SLOW_HOURS = 6
 _fst = (prev.get("fred") or {}).get("fetched")
 skip_slow = False
@@ -186,26 +187,21 @@ try:
     skip_slow = bool(pfred) and (now_utc - _ft) < dt.timedelta(hours=SLOW_HOURS)
 except Exception:
     skip_slow = False
-if skip_slow:
-    series = {k: [list(p) for p in v] for k, v in pfred.items()}
-    treas = (prev.get("status") or {}).get("treasury") or {"status": "sărit"}
-    log("FRED sărit, ultima", _fst, "(Treasury se încearcă oricum)")
-else:
-    for s in SERIES:
-        try:
-            raw = get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={s}&cosd={START}")
-            if not (raw.startswith("observation_date") or raw.startswith("DATE")): raise RuntimeError("răspuns neașteptat")
-            pts = [[d, round(float(v), 3)] for d, v in list(csv.reader(io.StringIO(raw)))[1:] if v not in ("", ".")]
-            if not pts: raise RuntimeError("serie goală")
-            # nu accepta o serie mai veche decât cea deja salvată
-            old = pfred.get(s)
-            if old and old[-1][0] > pts[-1][0]:
-                if s in TREAS_COLS: pts += [p for p in old if p[0] > pts[-1][0]]  # zile deja preluate de la Trezorerie
-                else: raise RuntimeError("mai veche decât data.json")
-            series[s] = pts; log(s, len(pts), pts[-1])
-        except Exception as e:
-            failed.append(s); log("FRED eșuat", s, e)
-            if pfred.get(s): series[s] = pfred[s]
+for s in SERIES:
+    try:
+        raw = get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={s}&cosd={START}")
+        if not (raw.startswith("observation_date") or raw.startswith("DATE")): raise RuntimeError("răspuns neașteptat")
+        pts = [[d, round(float(v), 3)] for d, v in list(csv.reader(io.StringIO(raw)))[1:] if v not in ("", ".")]
+        if not pts: raise RuntimeError("serie goală")
+        # nu accepta o serie mai veche decât cea deja salvată
+        old = pfred.get(s)
+        if old and old[-1][0] > pts[-1][0]:
+            if s in TREAS_COLS: pts += [p for p in old if p[0] > pts[-1][0]]  # zile deja preluate de la Trezorerie
+            else: raise RuntimeError("mai veche decât data.json")
+        series[s] = pts; log(s, len(pts), pts[-1])
+    except Exception as e:
+        failed.append(s); log("FRED eșuat", s, e)
+        if pfred.get(s): series[s] = pfred[s]
 
 # --- Trezoreria SUA: par yield curve (întâi; FRED rămâne istoric + rezervă)
 # Endpointurile vechi daily-treasury-rates.csv/all și xml?data=daily_treasury_yield_curve dau 404.
