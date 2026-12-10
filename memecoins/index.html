@@ -844,6 +844,91 @@ a{color:#A78BFA}
 
 #view-kishastreet .ks-cat-head,#view-kishastreet .gc-section{scroll-margin-top:calc(var(--ks-mh,56px) + 54px)}
 </style>
+<style id="en39-css">/* ===== en39: flat, restrained financial-dashboard look (no gradients, no glows) ===== */
+:root{--e39-surf:#121731;--e39-bd:rgba(214,217,255,.08);--e39-line:rgba(214,217,255,.10);--e39-surf2:#171D3C}
+html,body{background:#0B0F1F!important;background-image:none!important}
+/* --- top bar --- */
+.kd-menu{background:#0B0F1F!important;border-bottom:1px solid var(--e39-line)!important;box-shadow:none!important}
+.kd-menu::after{display:none!important}
+.kd-brand i{display:none!important}
+.kd-tabs{background:transparent!important;border:1px solid var(--e39-bd)!important;border-radius:8px!important}
+.kd-tab{border-radius:6px!important}
+.kd-tab.on{background:#2447D8!important;background-image:none!important;box-shadow:inset 0 -2px 0 #FF8C00!important;color:#E6E6E6!important}
+.kd-tab:hover:not(.on){background:rgba(214,217,255,.06)!important}
+.kd-menu .ks-stick{background:#0B0F1F!important;border-bottom:1px solid var(--e39-line)!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.ks-stick-it.on{background:transparent!important}
+/* --- page header --- */
+.ks-head{background:#121731!important;background-image:none!important;border:1px solid var(--e39-bd)!important;border-radius:10px!important;box-shadow:none!important}
+.ks-head::before{display:none!important}
+.ks-word b{color:#FF8C00!important}
+.ks-tag{color:#9A9A9A!important}
+.ks-nav-b{background:#2447D8!important;background-image:none!important;border:1px solid #2447D8!important;border-radius:8px!important;box-shadow:none!important;color:#E6E6E6!important}
+.ks-nav-n{color:#D6D9FF!important;opacity:.75}
+.ks-nav-b::after{background:#FF8C00!important;height:2px!important}
+.ks-nav-b:hover,.ks-nav-b:focus-visible,.ks-nav-b.on{filter:none!important;background:#2D52E6!important;border-color:#2D52E6!important;box-shadow:none!important}
+.ks-nav-b:focus-visible{outline:2px solid #FF8C00!important;outline-offset:2px}
+/* --- sections --- */
+.ks-cat-num{background:#2447D8!important;background-image:none!important;border:0!important;border-radius:8px!important;box-shadow:none!important;color:#E6E6E6!important}
+.ks-cat-t{color:#E6E6E6!important}
+.ks-cat-s{color:#A78BFA!important}
+.ks-cat-line{background:rgba(214,217,255,.12)!important;background-image:none!important;height:1px!important;border-radius:0!important}
+.ks-cat-body{border-left:1px solid rgba(214,217,255,.12)!important;border-image:none!important}
+.mb-chapter-num{background:rgba(36,71,216,.18)!important;background-image:none!important;border:1px solid rgba(167,139,250,.3)!important;border-radius:6px!important;box-shadow:none!important}
+.mb-chapter-title{color:#A78BFA!important}
+.mb-chapter-line{background:rgba(214,217,255,.10)!important;background-image:none!important}
+/* --- cards / surfaces --- */
+.mb-glass{background:#121731!important;background-image:none!important;border:1px solid var(--e39-bd)!important;border-radius:10px!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+@media (hover:hover){.mb-glass:hover,.mb-glass:focus-within{border-color:rgba(214,217,255,.16)!important;box-shadow:none!important;transform:none!important}}
+#view-kishastreet .mb-glass.kc-c.kc-up{border-color:rgba(134,208,152,.45)!important;box-shadow:none!important}
+#view-kishastreet .mb-glass.kc-c.kc-dn{border-color:rgba(222,100,100,.45)!important;box-shadow:none!important}
+.k6-card{background:#121731!important;background-image:none!important;border:1px solid var(--e39-bd)!important;border-radius:10px!important;box-shadow:none!important}
+.k6-glow{display:none!important}
+.k6-head,.km-flow .kmf-head{border-bottom:1px solid var(--e39-line)!important}
+.k6-tile,.km-flow .kmf-tile{background:#2447D8!important;background-image:none!important;border:0!important;border-radius:8px!important;box-shadow:none!important}
+.k6-grad{background:none!important;background-image:none!important;-webkit-background-clip:border-box!important;background-clip:border-box!important;color:#E6E6E6!important;-webkit-text-fill-color:#E6E6E6!important}
+.km-flow .kmf-seg{background:transparent!important;border:1px solid var(--e39-bd)!important;border-radius:8px!important}
+.km-flow .kmf-seg button{border-radius:6px!important}
+.km-flow .kmf-seg button[aria-pressed="true"],.gc-seg-btn.on{background:#2447D8!important;background-image:none!important;box-shadow:inset 0 -2px 0 #FF8C00!important;color:#E6E6E6!important}
+.km-flow .kmf-tick{background:transparent!important;border-color:var(--e39-bd)!important}
+.km-flow .kmf-row:nth-child(odd),.km-etf .kmf-row.ke-odd{background:rgba(214,217,255,.025)!important}
+.km-flow .kmf-bar.pos{background:#86D098!important;background-image:none!important;box-shadow:none!important;border-radius:0 2px 2px 0!important}
+.km-flow .kmf-bar.neg{background:#DE6464!important;background-image:none!important;box-shadow:none!important;border-radius:2px 0 0 2px!important}
+.km-flow .kmf-track{background:rgba(214,217,255,.05)!important}
+.km-etf .kmf-row.ke-total{background:rgba(167,139,250,.08)!important}
+/* --- tables: same structure, flat row tints, no glows --- */
+.k6-bull{--k6bg:rgba(134,208,152,.07)!important;--k6b:rgba(134,208,152,.2)!important}
+.k6-bear{--k6bg:rgba(222,100,100,.07)!important;--k6b:rgba(222,100,100,.2)!important}
+.k6-inv{--k6bg:rgba(167,139,250,.08)!important;--k6b:rgba(167,139,250,.22)!important}
+.k6-flat{--k6bg:rgba(214,217,255,.04)!important;--k6b:rgba(214,217,255,.12)!important}
+.k6-amber{--k6bg:rgba(255,140,0,.07)!important;--k6b:rgba(255,140,0,.22)!important}
+.k6-purp{--k6bg:rgba(167,139,250,.08)!important;--k6b:rgba(167,139,250,.22)!important}
+.k6-teal{--k6bg:rgba(45,212,191,.07)!important;--k6b:rgba(45,212,191,.22)!important}
+.k6-t td.k6-tlt{background:var(--k6bg)!important;background-image:none!important}
+.k6-t th{background:rgba(214,217,255,.04)!important;background-image:none!important;border-top:1px solid var(--e39-line)!important;border-bottom:1px solid var(--e39-line)!important}
+.k6-t th.k6-hl{background:#2447D8!important;background-image:none!important;border:1px solid #2447D8!important;box-shadow:none!important;border-radius:8px!important}
+.k6-t td:first-child{border-radius:8px 0 0 8px!important}.k6-t td:last-child{border-radius:0 8px 8px 0!important}
+.k6-t th:first-child{border-radius:8px 0 0 8px!important}.k6-t th:last-child{border-radius:0 8px 8px 0!important}
+.k6-num{background:transparent!important}
+.k6-legend{background:transparent!important;border-color:var(--e39-bd)!important;border-radius:8px!important}
+.k6-tlth small{color:#D6D9FF!important}
+#view-kishastreet svg,#view-kishastreet svg *{filter:none!important}
+.kr-dot{box-shadow:none!important}
+.kr-tip{box-shadow:0 4px 12px rgba(0,0,0,.25)!important;border-radius:8px!important}
+/* --- offers --- */
+.ks-of-ic{box-shadow:none!important;border-color:var(--e39-bd)!important;border-radius:8px!important}
+.ks-of-btn{background:#FF8C00!important;background-image:none!important;border-color:#FF8C00!important;box-shadow:none!important;border-radius:8px!important}
+@media (hover:hover){.ks-of-btn:hover{background:#FFA033!important;box-shadow:none!important}}
+.ks-of-pill{background:rgba(36,71,216,.18)!important;border-color:rgba(167,139,250,.3)!important;border-radius:8px!important}
+/* --- back to top --- */
+.ks-totop{background:#2447D8!important;background-image:none!important;border:1px solid #2447D8!important;box-shadow:none!important}
+.ks-totop:hover,.ks-totop:focus-visible{border-color:#FF8C00!important;box-shadow:none!important}
+.ks-totop svg{filter:none!important}
+.kd-menu::after,.ks-head::before{display:none!important;content:none!important;background:none!important;background-image:none!important}
+.kd-brand i{display:none!important;background:none!important;background-image:none!important;box-shadow:none!important}
+.ks-stick-ic{display:none!important;background:none!important;background-image:none!important;box-shadow:none!important}
+.k6-glow{display:none!important;background:none!important;background-image:none!important}
+.kd-menu svg,.kd-menu svg *{filter:none!important}
+</style>
 </head>
 <body>
 <nav class="kd-menu" aria-label="Sections"><div class="kd-menu-in">
@@ -851,7 +936,7 @@ a{color:#A78BFA}
 <div class="kd-tabs" role="tablist">
 <a class="kd-tab" role="tab" href="#kishastreet" data-view="kishastreet">Kishastreet</a>
 <a class="kd-tab" role="tab" href="#jurnal" data-view="jurnal">Jurnal</a>
-</div><div class="ks-stick" id="ks-stick" aria-hidden="true"><div class="ks-stick-in" role="navigation" aria-label="Categorii Kishastreet"><svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute"><defs><linearGradient id="ksg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#D6D9FF"/><stop offset="100%" stop-color="#A78BFA"/></linearGradient></defs></svg><button type="button" class="ks-stick-it" data-go="ks-news" aria-label="CRYPTODRAMA"><span class="ks-stick-ic"><svg viewBox="0 0 24 24" fill="none" stroke="url(#ksg)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.8h8.2L19.2 8v12.2H7z"/><path d="M15.2 3.8V8h4"/><path d="M10 11.5h6.2M10 14.6h6.2M10 17.6h4.2"/></svg></span><span class="ks-stick-lb">CRYPTODRAMA</span><span class="ks-stick-soon" aria-hidden="true"></span></button><button type="button" class="ks-stick-it" data-go="ks-yields" aria-label="Randamente și dobânzi"><span class="ks-stick-ic"><svg viewBox="0 0 24 24" fill="none" stroke="url(#ksg)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.4" cy="7.4" r="2.55"/><circle cx="16.6" cy="16.6" r="2.55"/><path d="M16.8 6.2L7.2 17.8"/></svg></span><span class="ks-stick-lb">YIELD &amp; RATES</span><span class="ks-stick-soon" aria-hidden="true"></span></button><button type="button" class="ks-stick-it" data-go="ks-markets" aria-label="Piețe"><span class="ks-stick-ic"><svg viewBox="0 0 24 24" fill="none" stroke="url(#ksg)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.2" y="13.2" width="3.3" height="6.8" rx="0.8" fill="url(#ksg)" stroke="none"/><rect x="8.2" y="8.6" width="3.3" height="11.4" rx="0.8" fill="url(#ksg)" stroke="none"/><rect x="13.2" y="10.4" width="3.3" height="9.6" rx="0.8" fill="url(#ksg)" stroke="none"/><path d="M12.8 9.2L19 3.2"/><path d="M14.8 3.2H19V7.4"/></svg></span><span class="ks-stick-lb">MARKETS</span><span class="ks-stick-soon" aria-hidden="true"></span></button><button type="button" class="ks-stick-it" data-go="ks-offers" aria-label="Oferte"><span class="ks-stick-ic"><svg viewBox="0 0 24 24" fill="none" stroke="url(#ksg)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="9" width="16" height="11" rx="1.6"/><path d="M3.4 9h17.2M12 9v11"/><path d="M12 9c-1.3-3.6-5.2-4.2-5.2-1.6C6.8 8.6 8.6 9 12 9zM12 9c1.3-3.6 5.2-4.2 5.2-1.6 0 1.2-1.8 1.6-5.2 1.6z"/></svg></span><span class="ks-stick-lb">OFFERS</span><span class="ks-stick-soon" aria-hidden="true"></span></button></div></div>
+</div><div class="ks-stick" id="ks-stick" aria-hidden="true"><div class="ks-stick-in" role="navigation" aria-label="Categorii Kishastreet"><svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute"><defs><linearGradient id="ksg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#A78BFA"/><stop offset="100%" stop-color="#A78BFA"/></linearGradient></defs></svg><button type="button" class="ks-stick-it" data-go="ks-news" aria-label="CRYPTODRAMA"><span class="ks-stick-ic"><svg viewBox="0 0 24 24" fill="none" stroke="url(#ksg)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.8h8.2L19.2 8v12.2H7z"/><path d="M15.2 3.8V8h4"/><path d="M10 11.5h6.2M10 14.6h6.2M10 17.6h4.2"/></svg></span><span class="ks-stick-lb">CRYPTODRAMA</span><span class="ks-stick-soon" aria-hidden="true"></span></button><button type="button" class="ks-stick-it" data-go="ks-yields" aria-label="Randamente și dobânzi"><span class="ks-stick-ic"><svg viewBox="0 0 24 24" fill="none" stroke="url(#ksg)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.4" cy="7.4" r="2.55"/><circle cx="16.6" cy="16.6" r="2.55"/><path d="M16.8 6.2L7.2 17.8"/></svg></span><span class="ks-stick-lb">YIELD &amp; RATES</span><span class="ks-stick-soon" aria-hidden="true"></span></button><button type="button" class="ks-stick-it" data-go="ks-markets" aria-label="Piețe"><span class="ks-stick-ic"><svg viewBox="0 0 24 24" fill="none" stroke="url(#ksg)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.2" y="13.2" width="3.3" height="6.8" rx="0.8" fill="url(#ksg)" stroke="none"/><rect x="8.2" y="8.6" width="3.3" height="11.4" rx="0.8" fill="url(#ksg)" stroke="none"/><rect x="13.2" y="10.4" width="3.3" height="9.6" rx="0.8" fill="url(#ksg)" stroke="none"/><path d="M12.8 9.2L19 3.2"/><path d="M14.8 3.2H19V7.4"/></svg></span><span class="ks-stick-lb">MARKETS</span><span class="ks-stick-soon" aria-hidden="true"></span></button><button type="button" class="ks-stick-it" data-go="ks-offers" aria-label="Oferte"><span class="ks-stick-ic"><svg viewBox="0 0 24 24" fill="none" stroke="url(#ksg)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="9" width="16" height="11" rx="1.6"/><path d="M3.4 9h17.2M12 9v11"/><path d="M12 9c-1.3-3.6-5.2-4.2-5.2-1.6C6.8 8.6 8.6 9 12 9zM12 9c1.3-3.6 5.2-4.2 5.2-1.6 0 1.2-1.8 1.6-5.2 1.6z"/></svg></span><span class="ks-stick-lb">OFFERS</span><span class="ks-stick-soon" aria-hidden="true"></span></button></div></div>
 <div id="ks-draw-slot" class="kd-draw-slot"></div>
 </div></nav>
 <section id="view-kishastreet" class="kd-view">
