@@ -272,6 +272,13 @@ noscript{display:block;padding:20px;color:#DE6464}
   .km-flow .kmf-pct{font-size:13.5px}
   .km-flow .kmf-foot{margin:6px 12px 14px}
 }
+#km-flow .kmf-name{flex-direction:row;align-items:center}
+#km-flow .kmf-name b{font-size:20px;line-height:24px;font-weight:800}
+#km-flow .kmf-row{grid-template-columns:214px 1fr 92px}
+@media (max-width:640px){
+  #km-flow .kmf-name b{font-size:17px;line-height:21px}
+  #km-flow .kmf-row{grid-template-columns:168px 1fr 66px}
+}
 </style>
 <style>/* 04 Crypto */#kr-cards .km-v{font-size:24px;line-height:30px;color:#FFF6E8}@media(max-width:700px){#kr-cards .km-v{font-size:21px;line-height:26px}}@media(max-width:480px){#kr-cards .kc-l{letter-spacing:0}}
 .kr-gauges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}@media(max-width:760px){.kr-gauges{grid-template-columns:1fr}}
@@ -2058,7 +2065,7 @@ window.KS_IC=function(id){return "";};
     var cls=missing||r.v===0?'flat':(r.v>0?'up':'down');
     var width=missing?0:(Math.abs(r.v)/maxAbs)*100;
     var bar=missing?'':'<div class="kmf-bar '+(r.v>=0?'pos':'neg')+'" style="width:'+width+'%"></div>';
-    return '<div class="kmf-row" role="listitem"><div class="kmf-name"><b>'+r.name+'</b><span class="kmf-tick">'+r.ticker+'</span></div><div class="kmf-track">'+bar+'<span class="kmf-zero"></span></div><div class="kmf-pct '+cls+'">'+fmt(r.v)+'</div></div>';
+    return '<div class="kmf-row" role="listitem"><div class="kmf-name"><b>'+r.name+'</b></div><div class="kmf-track">'+bar+'<span class="kmf-zero"></span></div><div class="kmf-pct '+cls+'">'+fmt(r.v)+'</div></div>';
   }).join('');
   card.querySelectorAll('.kmf-seg button').forEach(function(btn){
     var on=btn.getAttribute('data-p')===period;
