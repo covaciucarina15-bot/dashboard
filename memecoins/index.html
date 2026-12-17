@@ -349,11 +349,12 @@ noscript{display:block;padding:20px;color:#DE6464}
 <style>/* KS-SEC:css begin */
 .km-sec{margin:4px 0 14px}
 .km-sec[hidden]{display:none}
-.km-sec .kmf-row{grid-template-columns:214px 1fr 92px}
-.km-sec .kmf-name b{font-size:20.5px;line-height:25px;white-space:normal;overflow:visible;text-overflow:clip}
+.km-sec .kmf-name{flex-direction:row;align-items:center}
+.km-sec .kmf-row{grid-template-columns:280px 1fr 92px}
+.km-sec .kmf-name b{font-size:20px;line-height:24px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:640px){
-  .km-sec .kmf-row{grid-template-columns:132px 1fr 66px;gap:8px;padding:8px 6px}
-  .km-sec .kmf-name b{font-size:18.5px;line-height:23px}
+  .km-sec .kmf-row{grid-template-columns:196px 1fr 66px;gap:8px;padding:8px 6px}
+  .km-sec .kmf-name b{font-size:17px;line-height:21px;white-space:normal}
   .km-sec .kmf-pct{font-size:13.5px}
 }
 /* KS-SEC:css end */</style>
@@ -1638,7 +1639,7 @@ if(window.fetch&&EF&&EF.series)fetch('ks/data.json?t='+Date.now(),{cache:'no-sto
   rowsEl.innerHTML=rows.map(function(r){
    var missing=r.v==null, cls=missing||r.v===0?'flat':(r.v>0?'up':'down');
    var bar=missing?'':'<div class="kmf-bar '+(r.v>=0?'pos':'neg')+'" style="width:'+(Math.abs(r.v)/maxAbs)*100+'%"></div>';
-   return '<div class="kmf-row" role="listitem"><div class="kmf-name"><b>'+r.name+'</b><span class="kmf-tick">'+r.ticker+'</span></div><div class="kmf-track">'+bar+'<span class="kmf-zero"></span></div><div class="kmf-pct '+cls+'">'+fmt(r.v)+'</div></div>';
+   return '<div class="kmf-row" role="listitem"><div class="kmf-name"><b>'+r.name+'/'+r.ticker+'</b></div><div class="kmf-track">'+bar+'<span class="kmf-zero"></span></div><div class="kmf-pct '+cls+'">'+fmt(r.v)+'</div></div>';
   }).join('');
   card.querySelectorAll('.kmf-seg button').forEach(function(btn){
    var on=btn.getAttribute('data-p')===period;
